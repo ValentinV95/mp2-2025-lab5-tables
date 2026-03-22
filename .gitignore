@@ -5,6 +5,7 @@
 
 /out
 CMakeSettings.json
+samples/benchmark
 
 # User-specific files
 *.rsuser
