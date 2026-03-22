@@ -27,7 +27,7 @@ public:
         Monom& operator*=(const Monom& other);
 
         double coefficient() const noexcept { return coefficient_; }
-        const SortedList<Variable, VariableCompare>& variables() const noexcept { return variables_; }
+        const containers::SortedList<Variable, VariableCompare>& variables() const noexcept { return variables_; }
 
         void set_coefficient(double coeff) noexcept { coefficient_ = coeff; }
         void add_variable(const Variable& var);
@@ -38,7 +38,7 @@ public:
 
     private:
         double coefficient_;
-        SortedList<Variable, VariableCompare> variables_;
+        containers::SortedList<Variable, VariableCompare> variables_;
 
         void parse_from_string(const std::string& str);
     };
@@ -70,11 +70,11 @@ public:
     bool is_zero() const noexcept { return polynomial_.empty(); };
     size_t term_count() const noexcept { return polynomial_.size(); };
     int deg() const;
-    SortedList<char> get_variables() const;
-    double calculate(const SortedList<VariableValue, VariableValueCompare>& values) const noexcept;
+    containers::SortedList<char> get_variables() const;
+    double calculate(const containers::SortedList<VariableValue, VariableValueCompare>& values) const noexcept;
 
 private:
-    SortedList<Monom, MonomCompare> polynomial_;
+    containers::SortedList<Monom, MonomCompare> polynomial_;
 
     void combine_like_terms() noexcept;
     void normalize() noexcept;

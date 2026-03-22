@@ -203,7 +203,7 @@ Polynomial::Monom& Polynomial::Monom::operator*=(const Monom& other) {
 
     coefficient_ *= other.coefficient();
 
-    SortedList<Variable, VariableCompare> res;
+    containers::SortedList<Variable, VariableCompare> res;
     auto iter1 = variables_.cbegin();
     auto iter2 = other.variables_.cbegin();
     auto end1 = variables_.cend();
@@ -421,7 +421,7 @@ Polynomial& Polynomial::operator*=(const Polynomial& rhs) {
         return *this;
     }
 
-    SortedList<Monom, MonomCompare> temp;
+    containers::SortedList<Monom, MonomCompare> temp;
     for (const auto& monom1 : polynomial_) {
         for (const auto& monom2 : rhs.polynomial_) {
             temp.insert(monom1 * monom2);
@@ -504,8 +504,8 @@ int Polynomial::deg() const {
     return polynomial_.front().total_deg();
 }
 
-SortedList<char> Polynomial::get_variables() const {
-    SortedList<char> res;
+containers::SortedList<char> Polynomial::get_variables() const {
+    containers::SortedList<char> res;
     for (const auto& monom : polynomial_) {
         for (const auto& var : monom.variables()) {
             res.insert_unique(var.name_);
@@ -514,7 +514,7 @@ SortedList<char> Polynomial::get_variables() const {
     return res;
 }
 
-double Polynomial::calculate(const SortedList<VariableValue, VariableValueCompare>& values) const noexcept {
+double Polynomial::calculate(const containers::SortedList<VariableValue, VariableValueCompare>& values) const noexcept {
     if (is_zero()) return 0.0;
 
     double res = 0.0;
