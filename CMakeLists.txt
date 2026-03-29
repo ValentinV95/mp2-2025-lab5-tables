@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.5)
 project(tables VERSION 1.0.0 LANGUAGES CXX)
 
 option(BUILD_SAMPLES "Build sample applications" ON)
-option(BUILD_TESTS "Build tests" OFF)
+option(BUILD_TESTS "Build tests" ON)
 
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)

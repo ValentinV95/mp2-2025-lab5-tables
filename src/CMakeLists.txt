@@ -1,5 +1,6 @@
 add_library(polynomial_lib STATIC
     polynomial/polynomial.cpp
+    polynomial/monomial.cpp
 )
 
 target_include_directories(polynomial_lib 

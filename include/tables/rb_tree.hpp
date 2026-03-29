@@ -1,589 +1,687 @@
 #pragma once
-#include "tables/itable.hpp"
 #include "containers/stack.hpp"
 #include <optional>
+#include <utility>
 #include <limits>
 
 namespace tables {
 
-    template <typename Key,
-        typename Value,
-        typename Compare = std::less<Key>>
-        class RBTreeTable final : public ITable<Key, Value> {
-        private:
-            struct Node;
-        public:
-            using key_type = typename ITable<Key, Value>::key_type;
-            using mapped_type = typename ITable<Key, Value>::mapped_type;
-            using value_type = typename ITable<Key, Value>::value_type;
-            using size_type = typename ITable<Key, Value>::size_type;
-            using difference_type = typename ITable<Key, Value>::difference_type;
-            using reference = typename ITable<Key, Value>::reference;
-            using const_reference = typename ITable<Key, Value>::const_reference;
-            using pointer = typename ITable<Key, Value>::pointer;
-            using const_pointer = typename ITable<Key, Value>::const_pointer;
-            using key_compare = Compare;
+template <typename Key,
+    typename T,
+    typename Compare = std::less<Key>>
+class RBTreeTable {
+private:
+    struct Node;
+public:
+    using key_type = Key;
+    using mapped_type = T;
+    using value_type = std::pair<Key, T>;
+    using size_type = size_t;
+    using difference_type = ptrdiff_t;
+    using reference = value_type&;
+    using const_reference = const value_type&;
+    using pointer = value_type*;
+    using const_pointer = const value_type*;
+    using key_compare = Compare;
 
-            RBTreeTable()
-                : root_(nullptr)
-                , nil_(nullptr)
-                , comp_(key_compare())
-                , size_(0) {
-                init_nil();
+    RBTreeTable() { init_nil(); }
+
+    RBTreeTable(const key_compare& comp)
+        : comp_(comp) {
+        init_nil();
+    }
+
+    ~RBTreeTable() {
+        clear();
+        delete nil_;
+    }
+
+    RBTreeTable(const RBTreeTable& other)
+        : comp_(other.comp_) {
+        if (other.root_ != other.nil_) {
+            root_ = copy_subtree(other.root_, other.nil_, nil_);
+            size_ = other.size_;
+        }
+        else {
+            root_ = nil_;
+        }
+    }
+
+    RBTreeTable& operator=(const RBTreeTable& other) {
+        if (this == &other) return *this;
+        RBTreeTable tmp(other);
+        swap(tmp);
+        return *this;
+    }
+
+    RBTreeTable(RBTreeTable&& other) noexcept
+        : root_(other.root_)
+        , nil_(other.nil_)
+        , comp_(std::move(other.comp_))
+        , size_(other.size_)
+        , count_(other.count_) {
+        other.root_ = nullptr;
+        other.nil_ = nullptr;
+        other.size_ = 0;
+        other.count_ = 0;
+    }
+
+    RBTreeTable& operator=(RBTreeTable&& other) noexcept {
+        if (this == &other) return *this;
+        RBTreeTable tmp(std::move(other));
+        swap(tmp);
+        return *this;
+    }
+
+    void swap(RBTreeTable& other) noexcept {
+        std::swap(root_, other.root_);
+        std::swap(nil_, other.nil_);
+        std::swap(size_, other.size_);
+        std::swap(comp_, other.comp_);
+        std::swap(count_, other.count_);
+    }
+
+    class Iterator {
+    public:
+        using iterator_category = std::forward_iterator_tag;
+        using value_type = typename RBTreeTable::value_type;
+        using difference_type = ptrdiff_t;
+        using pointer = value_type*;
+        using reference = value_type&;
+
+        Iterator(Node* node = nullptr, Node* nil = nullptr)
+            : node_(node), nil_(nil) {
+        }
+
+        reference operator*() const noexcept { return node_->data_; }
+        pointer operator->() const noexcept { return &(node_->data_); }
+
+        bool operator==(const Iterator& other) const noexcept {
+            return node_ == other.node_;
+        }
+
+        bool operator!=(const Iterator& other) const noexcept {
+            return node_ != other.node_;
+        }
+
+        Iterator& operator++() noexcept {
+            if (node_ == nil_) return *this;
+
+            if (node_->right_ != nil_) {
+                node_ = min(node_->right_);
             }
-
-
-            RBTreeTable(const key_compare& comp)
-                : root_(nullptr)
-                , nil_(nullptr)
-                , comp_(comp)
-                , size_(0) {
-                init_nil();
-            }
-
-            ~RBTreeTable() {
-                clear();
-                delete nil_;
-            }
-
-            RBTreeTable(const RBTreeTable&) = delete;
-            RBTreeTable& operator=(const RBTreeTable&) = delete;
-
-            RBTreeTable(RBTreeTable&& other) noexcept
-                : root_(other.root_)
-                , nil_(other.nil_)
-                , comp_(std::move(other.comp_))
-                , size_(other.size_)
-                , count_(other.count_) {
-                other.root_ = nullptr;
-                other.nil_ = nullptr;
-                other.size_ = 0;
-                other.count_ = 0;
-            }
-
-            RBTreeTable& operator=(RBTreeTable&& other) noexcept {
-                RBTreeTable tmp(std::move(other));
-                swap(tmp);
-                return *this;
-            }
-
-            void swap(RBTreeTable& other) noexcept {
-                std::swap(root_, other.root_);
-                std::swap(nil_, other.nil_);
-                std::swap(size_, other.size_);
-                std::swap(comp_, other.comp_);
-                std::swap(count_, other.count_);
-            }
-
-            void clear() noexcept override {
-                if (is_nil(root_)) return;
-
-                containers::Stack<Node*> stack;
-
-                stack.push(root_);
-                while (!stack.empty()) {
-                    Node* node = stack.top();
-                    stack.pop();
-
-                    if (!is_nil(node->left_)) stack.push(node->left_);
-                    if (!is_nil(node->right_)) stack.push(node->right_);
-
-                    delete node;
+            else {
+                Node* parent = node_->parent_;
+                while (parent != nil_ && node_ == parent->right_) {
+                    node_ = parent;
+                    parent = parent->parent_;
                 }
+                node_ = parent;
+            }
+            return *this;
+        }
 
-                root_ = nil_;
-                size_ = 0;
-            }
+        Iterator operator++(int) noexcept {
+            Iterator tmp = *this;
+            ++(*this);
+            return tmp;
+        }
 
-            void insert(const key_type& key, const mapped_type& value) override {
-                insert_impl(key, value);
-            }
-            void insert(key_type&& key, const mapped_type& value) override {
-                insert_impl(std::move(key), value);
-            }
-            void insert(const key_type& key, mapped_type&& value) override {
-                insert_impl(key, std::move(value));
-            }
-            void insert(key_type&& key, mapped_type&& value) override {
-                insert_impl(std::move(key), std::move(value));
-            }
+    private:
+        Node* node_;
+        Node* nil_;
 
-            std::optional<mapped_type> find(const key_type& key) const override {
+        Node* min(Node* node) noexcept {
+            while (node->left_ != nil_) {
+                node = node->left_;
+            }
+            return node;
+        }
+        friend class RBTreeTable;
+    };
 
-                Node* curr = root_;
-                while (!is_nil(curr)) {
-                    ++count_;
-                    if (comp_(key, curr->data_.first)) curr = curr->left_;
-                    else if (comp_(curr->data_.first, key)) curr = curr->right_;
-                    else return curr->data_.second;
+    class ConstIterator {
+    public:
+        using iterator_category = std::forward_iterator_tag;
+        using value_type = const typename RBTreeTable::value_type;
+        using difference_type = ptrdiff_t;
+        using pointer = value_type*;
+        using reference = value_type&;
+
+        ConstIterator(const Node* node = nullptr, const Node* nil = nullptr)
+            : node_(node), nil_(nil) {
+        }
+
+        ConstIterator(const Iterator& it)
+            : node_(it.node_), nil_(it.nil_) {
+        }
+
+        reference operator*() const noexcept { return node_->data_; }
+        pointer operator->() const noexcept { return &(node_->data_); }
+
+        bool operator==(const ConstIterator& other) const noexcept {
+            return node_ == other.node_;
+        }
+
+        bool operator!=(const ConstIterator& other) const noexcept {
+            return node_ != other.node_;
+        }
+
+        ConstIterator& operator++() noexcept {
+            if (node_ == nil_) return *this;
+
+            if (node_->right_ != nil_) {
+                node_ = min(node_->right_);
+            }
+            else {
+                const Node* parent = node_->parent_;
+                while (parent != nil_ && node_ == parent->right_) {
+                    node_ = parent;
+                    parent = parent->parent_;
                 }
-                return std::nullopt;
+                node_ = parent;
             }
+            return *this;
+        }
 
-            void remove(const key_type& key) override {
-                Node* z = root_;
-                while (!is_nil(z)) {
-                    ++count_;
-                    if (comp_(key, z->data_.first)) z = z->left_;
-                    else if (comp_(z->data_.first, key)) z = z->right_;
-                    else break;
-                }
+        ConstIterator operator++(int) noexcept {
+            ConstIterator tmp = *this;
+            ++(*this);
+            return tmp;
+        }
 
-                if (is_nil(z)) return;
+    private:
+        const Node* node_;
+        const Node* nil_;
 
-                Node* y = z;
-                Node* x;
-                Color y_original_color = y->color_;
+        const Node* min(const Node* node) const noexcept {
+            while (node->left_ != nil_) {
+                node = node->left_;
+            }
+            return node;
+        }
+        friend class RBTreeTable;
+    };
 
-                if (z->left_ == nil_) {
-                    x = z->right_;
-                    transplant(z, z->right_);
-                }
-                else if (z->right_ == nil_) {
-                    x = z->left_;
-                    transplant(z, z->left_);
+    using iterator = Iterator;
+    using const_iterator = ConstIterator;
+
+    std::pair<iterator, bool> insert(const value_type& value) {
+        return insert_impl(value.first, value.second);
+    }
+
+    std::pair<iterator, bool> insert(value_type&& value) {
+        return insert_impl(std::move(value.first), std::move(value.second));
+    }
+
+    iterator erase(iterator pos) noexcept {
+        if (pos == end()) return end();
+        Node* node = pos.node_;
+        iterator next = pos;
+        ++next;
+        erase_node(node);
+        return next;
+    }
+
+    iterator erase(const_iterator pos) noexcept {
+        if (pos == end()) return end();
+        Node* node = pos.node_;
+        iterator next(pos);
+        ++next;
+        erase_node(node);
+        return next;
+	}
+
+    iterator erase(const key_type& key) noexcept {
+        auto it = find(key);
+        if (it != end()) {
+            return erase(it);
+        }
+        return end();
+	}
+
+    iterator find(const key_type& key) noexcept {
+        Node* curr = root_;
+        while (!is_nil(curr)) {
+            ++count_;
+            if (comp_(key, curr->data_.first)) {
+                curr = curr->left_;
+            }
+            else if (comp_(curr->data_.first, key)) {
+                curr = curr->right_;
+            }
+            else {
+                return iterator(curr, nil_);
+            }
+        }
+        return end();
+    }
+
+    const_iterator find(const key_type& key) const noexcept {
+        Node* curr = root_;
+        while (!is_nil(curr)) {
+            ++count_;
+            if (comp_(key, curr->data_.first)) {
+                curr = curr->left_;
+            }
+            else if (comp_(curr->data_.first, key)) {
+                curr = curr->right_;
+            }
+            else {
+                return const_iterator(curr, nil_);
+            }
+        }
+        return end();
+    }
+
+    size_type op_count() const noexcept { return count_; }
+    void reset_op_count() noexcept { count_ = 0; }
+    size_type size() const noexcept { return size_; }
+    bool empty() const noexcept { return size_ == 0; }
+    void clear() noexcept {
+        if (is_nil(root_)) return;
+
+        containers::Stack<Node*> stack;
+        stack.push(root_);
+
+        while (!stack.empty()) {
+            Node* node = stack.top();
+            stack.pop();
+
+            if (!is_nil(node->left_)) stack.push(node->left_);
+            if (!is_nil(node->right_)) stack.push(node->right_);
+
+            delete node;
+        }
+
+        root_ = nil_;
+        size_ = 0;
+    }
+
+    iterator begin() noexcept { return iterator(min(root_), nil_); }
+    iterator end() noexcept { return iterator(nil_, nil_); }
+    const_iterator begin() const noexcept { return const_iterator(min(root_), nil_); }
+    const_iterator end() const noexcept { return const_iterator(nil_, nil_); }
+    const_iterator cbegin() const noexcept { return const_iterator(min(root_), nil_); }
+    const_iterator cend() const noexcept { return const_iterator(nil_, nil_); }
+
+private:
+    enum class Color : uint8_t { RED, BLACK };
+
+    struct Node {
+        value_type data_;
+        Node* left_;
+        Node* right_;
+        Node* parent_;
+        Color color_;
+
+        template<typename K, typename V>
+        Node(K&& key, V&& value, Color c = Color::RED)
+            : data_(std::forward<K>(key), std::forward<V>(value))
+            , left_(nullptr)
+            , right_(nullptr)
+            , parent_(nullptr)
+            , color_(c) {
+        }
+
+        bool is_left_child() const noexcept {
+            return parent_ && this == parent_->left_;
+        }
+
+        bool is_right_child() const noexcept {
+            return parent_ && this == parent_->right_;
+        }
+
+        Node* grandparent() const noexcept {
+            return parent_ ? parent_->parent_ : nullptr;
+        }
+
+        Node* uncle() const noexcept {
+            Node* gp = grandparent();
+            if (!gp) return nullptr;
+            return parent_->is_left_child() ? gp->right_ : gp->left_;
+        }
+
+        Node* sibling() const noexcept {
+            if (!parent_) return nullptr;
+            return is_left_child() ? parent_->right_ : parent_->left_;
+        }
+    };
+
+    static bool is_red(Node* node) noexcept {
+        return node && node->color_ == Color::RED;
+    }
+
+    static bool is_black(Node* node) noexcept {
+        return !node || node->color_ == Color::BLACK;
+    }
+
+    static void set_red(Node* node) noexcept {
+        if (node) node->color_ = Color::RED;
+    }
+
+    static void set_black(Node* node) noexcept {
+        if (node) node->color_ = Color::BLACK;
+    }
+
+    static void set_color(Node* node, Color color) noexcept {
+        if (node) node->color_ = color;
+    }
+
+    Node* root_ = nullptr;
+    Node* nil_ = nullptr;
+    key_compare comp_{};
+    size_type size_ = 0;
+    mutable size_type count_ = 0;
+
+    void init_nil() {
+        nil_ = new Node(key_type(), mapped_type(), Color::BLACK);
+        nil_->left_ = nil_;
+        nil_->right_ = nil_;
+        nil_->parent_ = nil_;
+        root_ = nil_;
+    }
+
+    bool is_nil(Node* node) const noexcept { return node == nil_; }
+
+    template<typename K, typename V>
+    Node* create_node(K&& key, V&& value, Color color = Color::RED) {
+        Node* node = new Node(std::forward<K>(key), std::forward<V>(value), color);
+        node->left_ = nil_;
+        node->right_ = nil_;
+        node->parent_ = nil_;
+        return node;
+    }
+
+    Node* min(Node* node) const noexcept {
+        if (is_nil(node)) return node;
+        while (!is_nil(node->left_)) {
+            ++count_;
+            node = node->left_;
+        }
+        return node;
+    }
+
+    void left_rotate(Node* x) noexcept {
+        ++count_;
+        Node* y = x->right_;
+
+        x->right_ = y->left_;
+        if (!is_nil(y->left_)) y->left_->parent_ = x;
+
+        y->parent_ = x->parent_;
+
+        if (is_nil(x->parent_)) root_ = y;
+        else if (x == x->parent_->left_) x->parent_->left_ = y;
+        else x->parent_->right_ = y;
+
+        y->left_ = x;
+        x->parent_ = y;
+    }
+
+    void right_rotate(Node* y) noexcept {
+        ++count_;
+        Node* x = y->left_;
+
+        y->left_ = x->right_;
+        if (!is_nil(x->right_)) x->right_->parent_ = y;
+
+        x->parent_ = y->parent_;
+
+        if (is_nil(y->parent_)) root_ = x;
+        else if (y == y->parent_->right_) y->parent_->right_ = x;
+        else y->parent_->left_ = x;
+
+        x->right_ = y;
+        y->parent_ = x;
+    }
+
+    void insert_fix(Node* z) noexcept {
+        while (is_red(z->parent_)) {
+            ++count_;
+            if (z->parent_ == z->grandparent()->left_) {
+                Node* y = z->grandparent()->right_; 
+
+                if (is_red(y)) {
+                    set_black(z->parent_);
+                    set_black(y);
+                    set_red(z->grandparent());
+                    z = z->grandparent();
                 }
                 else {
-                    y = minimum(z->right_);
-                    y_original_color = y->color_;
-                    x = y->right_;
-
-                    if (y->parent_ == z) x->parent_ = y;
-                    else {
-                        transplant(y, y->right_);
-                        y->right_ = z->right_;
-                        y->right_->parent_ = y;
+                    if (z == z->parent_->right_) {
+                        z = z->parent_;
+                        left_rotate(z);
                     }
-
-                    transplant(z, y);
-                    y->left_ = z->left_;
-                    y->left_->parent_ = y;
-                    y->color_ = z->color_;
+                    set_black(z->parent_);
+                    set_red(z->grandparent());
+                    right_rotate(z->grandparent());
                 }
-
-                delete z;
-                --size_;
-
-                if (y_original_color == Color::BLACK) remove_fix(x);
             }
+            else {
+                Node* y = z->grandparent()->left_; 
 
-            bool contains(const key_type& key) const override {
-                return find(key).has_value();
-            }
-
-            size_type op_count() const noexcept override { return count_; }
-            std::string type_name() const noexcept override { return "RBTreeTable"; }
-            void reset_op_count() noexcept override { count_ = 0; }
-            bool empty() const noexcept override { return size_ == 0; }
-            size_type size() const noexcept override { return size_; }
-
-
-            class Iterator {
-            public:
-                using iterator_category = std::forward_iterator_tag;
-                using value_type = typename ITable<Key, Value>::value_type;
-                using difference_type = ptrdiff_t;
-                using pointer = value_type*;
-                using reference = value_type&;
-
-                Iterator(Node* node = nullptr, Node* nil = nullptr)
-                    : curr_(node), nil_(nil) {
+                if (is_red(y)) {
+                    set_black(z->parent_);
+                    set_black(y);
+                    set_red(z->grandparent());
+                    z = z->grandparent();
                 }
-
-                reference operator*() const noexcept { return curr_->data_; }
-                pointer operator->() const noexcept { return &(curr_->data_); }
-
-                bool operator==(const Iterator& other) const noexcept {
-                    return curr_ == other.curr_;
-                }
-
-                bool operator!=(const Iterator& other) const noexcept {
-                    return curr_ != other.curr_;
-                }
-
-                Iterator& operator++() noexcept {
-                    if (curr_->right_ != nil_) curr_ = minimum(curr_->right_);
-                    else {
-                        Node* parent = curr_->parent_;
-                        while (parent != nil_ && curr_ == parent->right_) {
-                            curr_ = parent;
-                            parent = parent->parent_;
-                        }
-                        curr_ = parent;
+                else {
+                    if (z == z->parent_->left_) {
+                        z = z->parent_;
+                        right_rotate(z);
                     }
-                    return *this;
+                    set_black(z->parent_);
+                    set_red(z->grandparent());
+                    left_rotate(z->grandparent());
+                }
+            }
+        }
+        set_black(root_);
+    }
+
+    void remove_fix(Node* x) noexcept {
+        while (x != root_ && is_black(x)) {
+            ++count_;
+            if (x == x->parent_->left_) {
+                Node* w = x->parent_->right_; 
+
+                if (is_red(w)) {
+                    set_black(w);
+                    set_red(x->parent_);
+                    left_rotate(x->parent_);
+                    w = x->parent_->right_;
                 }
 
-                Iterator operator++(int) noexcept {
-                    Iterator tmp = *this;
-                    ++(*this);
-                    return tmp;
+                if (is_black(w->left_) && is_black(w->right_)) {
+                    set_red(w);
+                    x = x->parent_;
                 }
-
-
-            private:
-                Node* curr_;
-                Node* nil_;
-                Node* minimum(Node* node) noexcept {
-                    while (node->left_ != nil_) {
-                        node = node->left_;
+                else {
+                    if (is_black(w->right_)) {
+                        set_black(w->left_);
+                        set_red(w);
+                        right_rotate(w);
+                        w = x->parent_->right_;
                     }
-                    return node;
+                    set_color(w, x->parent_->color_);
+                    set_black(x->parent_);
+                    set_black(w->right_);
+                    left_rotate(x->parent_);
+                    x = root_;
                 }
-            };
+            }
+            else {
+                Node* w = x->parent_->left_;
 
-            class ConstIterator {
-            public:
-                using iterator_category = std::forward_iterator_tag;
-                using value_type = typename ITable<Key, Value>::value_type;
-                using difference_type = ptrdiff_t;
-                using pointer = const value_type*;
-                using reference = const value_type&;
-
-                ConstIterator(const Node* node = nullptr, const Node* nil = nullptr)
-                    : curr_(node), nil_(nil) {
-                }
-
-                ConstIterator(const Iterator& it)
-                    : curr_(it.node_), nil_(it.nil_) {
+                if (is_red(w)) {
+                    set_black(w);
+                    set_red(x->parent_);
+                    right_rotate(x->parent_);
+                    w = x->parent_->left_;
                 }
 
-                reference operator*() const noexcept { return curr_->data_; }
-                pointer operator->() const noexcept { return &(curr_->data_); }
-
-                bool operator==(const ConstIterator& other) const noexcept {
-                    return curr_ == other.curr_;
+                if (is_black(w->right_) && is_black(w->left_)) {
+                    set_red(w);
+                    x = x->parent_;
                 }
-
-                bool operator!=(const ConstIterator& other) const noexcept {
-                    return curr_ != other.curr_;
-                }
-
-                ConstIterator& operator++() noexcept {
-                    if (curr_->right_ != nil_) {
-                        curr_ = minimum(curr_->right_);
+                else {
+                    if (is_black(w->left_)) {
+                        set_black(w->right_);
+                        set_red(w);
+                        left_rotate(w);
+                        w = x->parent_->left_;
                     }
-                    else {
-                        const Node* parent = curr_->parent_;
-                        while (parent != nil_ && curr_ == parent->right_) {
-                            curr_ = parent;
-                            parent = parent->parent_;
-                        }
-                        curr_ = parent;
-                    }
-                    return *this;
+                    set_color(w, x->parent_->color_);
+                    set_black(x->parent_);
+                    set_black(w->left_);
+                    right_rotate(x->parent_);
+                    x = root_;
                 }
-
-                ConstIterator operator++(int) noexcept {
-                    ConstIterator tmp = *this;
-                    ++(*this);
-                    return tmp;
-                }
-
-            private:
-                const Node* curr_;
-                const Node* nil_;
-                Node* minimum(Node* node) const noexcept {
-                    while (node->left_ != nil_) {
-                        node = node->left_;
-                    }
-                    return node;
-                }
-            };
-
-            using iterator = typename ITable<Key, Value>::iterator;
-            using const_iterator = typename ITable<Key, Value>::const_iterator;
-
-            iterator begin() noexcept override {
-                return iterator(Iterator(minimum(root_), nil_));
             }
+        }
+        set_black(x);
+    }
 
-            iterator end() noexcept override {
-                return iterator(Iterator(nil_, nil_));
-            }
+    void transplant(Node* u, Node* v) noexcept {
+        ++count_;
+        if (is_nil(u->parent_)) root_ = v;
+        else if (u == u->parent_->left_) u->parent_->left_ = v;
+        else u->parent_->right_ = v;
 
-            const_iterator begin() const noexcept override {
-                return const_iterator(ConstIterator(minimum(root_), nil_));
-            }
+        v->parent_ = u->parent_;
+    }
 
-            const_iterator end() const noexcept override {
-                return const_iterator(ConstIterator(nil_, nil_));
-            }
+    void erase_node(Node* z) noexcept {
+        ++count_;
+        if (is_nil(z)) return;
 
-            const_iterator cbegin() const noexcept override {
-                return const_iterator(ConstIterator(minimum(root_), nil_));
-            }
+        Node* y = z;
+        Node* x;
+        Color y_original_color = y->color_;
 
-            const_iterator cend() const noexcept override {
-                return const_iterator(ConstIterator(nil_, nil_));
-            }
+        if (is_nil(z->left_)) {
+            x = z->right_;
+            transplant(z, z->right_);
+        }
+        else if (is_nil(z->right_)) {
+            x = z->left_;
+            transplant(z, z->left_);
+        }
+        else {
+            y = min(z->right_);
+            y_original_color = y->color_;
+            x = y->right_;
 
-        private:
-            enum class Color { RED, BLACK };
-            struct Node {
-                value_type data_;
-                Node* left_;
-                Node* right_;
-                Node* parent_;
-                Color color_;
-
-                template<typename K, typename V>
-                Node(K&& key, V&& value, Color c = Color::RED)
-                    : data_(std::forward<K>(key), std::forward<V>(value))
-                    , left_(nullptr)
-                    , right_(nullptr)
-                    , parent_(nullptr)
-                    , color_(c) {
-                }
-
-                bool is_left_child() const noexcept {
-                    return parent_ && this == parent_->left_;
-                }
-
-                bool is_right_child() const noexcept {
-                    return parent_ && this == parent_->right_;
-                }
-
-                Node* grandparent() const noexcept {
-                    return parent_ ? parent_->parent_ : nullptr;
-                }
-
-                Node* uncle() const noexcept {
-                    auto* gp = grandparent();
-                    if (!gp) return nullptr;
-                    return parent_->is_left_child() ? gp->right_ : gp->left_;
-                }
-
-                Node* sibling() const noexcept {
-                    if (!parent_) return nullptr;
-                    return is_left_child() ? parent_->right_ : parent_->left_;
-                }
-            };
-
-            Node* root_;
-            Node* nil_;
-            key_compare comp_;
-            size_t size_;
-            mutable size_t count_ = 0;
-
-            void init_nil() {
-                nil_ = new Node(key_type(), mapped_type(), Color::BLACK);
-                nil_->left_ = nil_;
-                nil_->right_ = nil_;
-                nil_->parent_ = nil_;
-                root_ = nil_;
-            }
-
-            bool is_nil(Node* node) const noexcept { return node == nil_; }
-
-            template<typename K, typename V>
-            Node* create_node(K&& key, V&& value, Color color = Color::RED) {
-                Node* node = new Node(std::forward<K>(key), std::forward<V>(value), color);
-                node->left_ = nil_;
-                node->right_ = nil_;
-                node->parent_ = nil_;
-                return node;
-            }
-
-            template<typename K, typename V>
-            void insert_impl(K&& key, V&& value) {
-                ++count_;
-
-                auto key_cmp = key;
-
-                Node* parent = nil_;
-                Node* curr = root_;
-
-                while (!is_nil(curr)) {
-                    ++count_;
-                    parent = curr;
-
-                    if (comp_(key_cmp, curr->data_.first)) curr = curr->left_;
-                    else if (comp_(curr->data_.first, key_cmp)) curr = curr->right_;
-                    else {
-                        curr->data_.second = std::forward<V>(value);
-                        return;
-                    }
-                }
-
-                Node* p = create_node(std::forward<K>(key), std::forward<V>(value));
-                p->parent_ = parent;
-
-                if (is_nil(parent)) root_ = p;
-                else if (comp_(key_cmp, parent->data_.first)) parent->left_ = p;
-                else parent->right_ = p;
-
-                ++size_;
-                insert_fix(p);
-            }
-
-            void left_rotate(Node* x) noexcept {
-                ++count_;
-                Node* y = x->right_;
-
-                x->right_ = y->left_;
-                if (!is_nil(y->left_)) y->left_->parent_ = x;
-
-                y->parent_ = x->parent_;
-
-                if (is_nil(x->parent_)) root_ = y;
-                else if (x == x->parent_->left_) x->parent_->left_ = y;
-                else x->parent_->right_ = y;
-
-                y->left_ = x;
+            if (y->parent_ == z) {
                 x->parent_ = y;
             }
-
-            void right_rotate(Node* y) noexcept {
-                ++count_;
-                Node* x = y->left_;
-
-                y->left_ = x->right_;
-                if (!is_nil(x->right_)) x->right_->parent_ = y;
-
-                x->parent_ = y->parent_;
-
-                if (is_nil(y->parent_)) root_ = x;
-                else if (y == y->parent_->right_) y->parent_->right_ = x;
-                else y->parent_->left_ = x;
-
-                x->right_ = y;
-                y->parent_ = x;
+            else {
+                transplant(y, y->right_);
+                y->right_ = z->right_;
+                y->right_->parent_ = y;
             }
 
-            void insert_fix(Node* z) noexcept {
-                while (z->parent_->color_ == Color::RED) {
-                    ++count_;
-                    if (z->parent_ == z->grandparent()->left_) {
-                        Node* y = z->grandparent()->right_;
+            transplant(z, y);
+            y->left_ = z->left_;
+            y->left_->parent_ = y;
+            set_color(y, z->color_);  
+        }
 
-                        if (y->color_ == Color::RED) {
-                            z->parent_->color_ = Color::BLACK;
-                            y->color_ = Color::BLACK;
-                            z->grandparent()->color_ = Color::RED;
-                            z = z->grandparent();
-                        }
-                        else {
-                            if (z == z->parent_->right_) {
-                                z = z->parent_;
-                                left_rotate(z);
-                            }
-                            z->parent_->color_ = Color::BLACK;
-                            z->grandparent()->color_ = Color::RED;
-                            right_rotate(z->grandparent());
-                        }
-                    }
-                    else {
-                        Node* y = z->grandparent()->left_;
+        delete z;
+        --size_;
 
-                        if (y->color_ == Color::RED) {
-                            z->parent_->color_ = Color::BLACK;
-                            y->color_ = Color::BLACK;
-                            z->grandparent()->color_ = Color::RED;
-                            z = z->grandparent();
-                        }
-                        else {
-                            if (z == z->parent_->left_) {
-                                z = z->parent_;
-                                right_rotate(z);
-                            }
-                            z->parent_->color_ = Color::BLACK;
-                            z->grandparent()->color_ = Color::RED;
-                            left_rotate(z->grandparent());
-                        }
-                    }
-                }
+        if (y_original_color == Color::BLACK) {
+            remove_fix(x);
+        }
+    }
 
-                root_->color_ = Color::BLACK;
+    template <typename K, typename V>
+    std::pair<iterator, bool> insert_impl(K&& key, V&& value) {
+        Node* parent = nil_;
+        Node* curr = root_;
+
+        while (!is_nil(curr)) {
+            ++count_;
+            parent = curr;
+
+            if (comp_(key, curr->data_.first)) {
+                curr = curr->left_;
             }
-
-            Node* minimum(Node* node) const noexcept {
-                while (!is_nil(node->left_)) {
-                    ++count_;
-                    node = node->left_;
-                }
-                return node;
+            else if (comp_(curr->data_.first, key)) {
+                curr = curr->right_;
             }
-
-            Node* maximum(Node* node) const noexcept {
-                while (!is_nil(node->right_)) {
-                    ++count_;
-                    node = node->right_;
-                }
-                return node;
+            else {
+                curr->data_.second = std::forward<V>(value);
+                return { iterator(curr, nil_), false };
             }
+        }
 
-            void transplant(Node* u, Node* v) noexcept {
-                ++count_;
-                if (u->parent_ == nil_) root_ = v;
-                else if (u == u->parent_->left_) u->parent_->left_ = v;
-                else u->parent_->right_ = v;
+        Node* new_node = create_node(
+            std::forward<K>(key),
+            std::forward<V>(value)
+        );
+        new_node->parent_ = parent;
 
-                v->parent_ = u->parent_;
+        if (is_nil(parent)) {
+            root_ = new_node;
+        }
+        else if (comp_(new_node->data_.first, parent->data_.first)) {
+            parent->left_ = new_node;
+        }
+        else {
+            parent->right_ = new_node;
+        }
+
+        insert_fix(new_node);
+        ++size_;
+        return { iterator(new_node, nil_), true };
+    }
+
+    Node* copy_subtree(Node* other_node, Node* other_nil, Node* my_nil) {
+		if (other_node == other_nil) return my_nil;
+            
+        containers::Stack<std::pair<Node*, Node*>> stack;
+
+        Node* new_root = create_node(
+            other_node->data_.first, 
+            other_node->data_.second, 
+            other_node->color_);
+        new_root->parent_ = my_nil;
+        stack.push({ other_node, new_root });
+
+        while(!stack.empty()) {
+            auto [other_curr, new_curr] = stack.top(); stack.pop();
+            if (other_curr->left_ != other_nil) {
+                Node* left_child = create_node(
+                    other_curr->left_->data_.first,
+                    other_curr->left_->data_.second,
+                    other_curr->left_->color_);
+                left_child->parent_ = new_curr;
+                new_curr->left_ = left_child;
+                stack.push({ other_curr->left_, left_child });
             }
-
-            void remove_fix(Node* x) noexcept {
-                while (x != root_ && x->color_ == Color::BLACK) {
-                    ++count_;
-                    if (x == x->parent_->left_) {
-                        Node* w = x->parent_->right_;
-
-                        if (w->color_ == Color::RED) {
-                            w->color_ = Color::BLACK;
-                            x->parent_->color_ = Color::RED;
-                            left_rotate(x->parent_);
-                            w = x->parent_->right_;
-                        }
-
-                        if (w->left_->color_ == Color::BLACK && w->right_->color_ == Color::BLACK) {
-                            w->color_ = Color::RED;
-                            x = x->parent_;
-                        }
-                        else {
-                            if (w->right_->color_ == Color::BLACK) {
-                                w->left_->color_ = Color::BLACK;
-                                w->color_ = Color::RED;
-                                right_rotate(w);
-                                w = x->parent_->right_;
-                            }
-                            w->color_ = x->parent_->color_;
-                            x->parent_->color_ = Color::BLACK;
-                            w->right_->color_ = Color::BLACK;
-                            left_rotate(x->parent_);
-                            x = root_;
-                        }
-                    }
-                    else {
-                        Node* w = x->parent_->left_;
-
-                        if (w->color_ == Color::RED) {
-                            w->color_ = Color::BLACK;
-                            x->parent_->color_ = Color::RED;
-                            right_rotate(x->parent_);
-                            w = x->parent_->left_;
-                        }
-
-                        if (w->right_->color_ == Color::BLACK && w->left_->color_ == Color::BLACK) {
-                            w->color_ = Color::RED;
-                            x = x->parent_;
-                        }
-                        else {
-                            if (w->left_->color_ == Color::BLACK) {
-                                w->right_->color_ = Color::BLACK;
-                                w->color_ = Color::RED;
-                                left_rotate(w);
-                                w = x->parent_->left_;
-                            }
-                            w->color_ = x->parent_->color_;
-                            x->parent_->color_ = Color::BLACK;
-                            w->left_->color_ = Color::BLACK;
-                            right_rotate(x->parent_);
-                            x = root_;
-                        }
-                    }
-                }
-                x->color_ = Color::BLACK;
+            else {
+                new_curr->left_ = my_nil;
             }
-    };
+            if (other_curr->right_ != other_nil) {
+                Node* right_child = create_node(
+                    other_curr->right_->data_.first,
+                    other_curr->right_->data_.second,
+                    other_curr->right_->color_);
+                right_child->parent_ = new_curr;
+                new_curr->right_ = right_child;
+                stack.push({ other_curr->right_, right_child });
+            }
+            else {
+                new_curr->right_ = my_nil;
+            }
+        }
+        return new_root;
+
+    }
+
+};
 
 }
