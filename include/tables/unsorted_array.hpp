@@ -31,23 +31,11 @@ public:
     }
 
     iterator find(const key_type& key) {
-        for (auto it = data_.begin(), it_end = data_.end(); it != it_end; ++it) {
-            ++count_;
-            if (it->first == key) {
-                return iterator(it);
-            }
-        }
-        return end();
+        return find_impl(data_.begin(), data_.end(), key);
     }
 
     const_iterator find(const key_type& key) const {
-        for (auto it = data_.begin(), it_end = data_.end(); it != it_end; ++it) {
-            ++count_;
-            if (it->first == key) {
-                return const_iterator(it);
-            }
-        }
-        return end();
+        return find_impl(data_.begin(), data_.end(), key);
     }
 
     iterator erase(iterator pos) {
@@ -56,9 +44,7 @@ public:
 
     iterator erase(const key_type& key) {
         auto it = find(key);
-        if (it != end()) {
-            return erase(it);
-        }
+        if (it != end()) return erase(it);
         return end();
     }
 
@@ -82,6 +68,15 @@ public:
 private:
     containers::Vector<value_type> data_;
     mutable size_type count_ = 0;
+
+    template <typename Iter>
+    Iter find_impl(Iter first, Iter last, const key_type& key) const {
+        auto it = std::find_if(first, last, [this, &key](const value_type& pair) {
+            ++count_;
+            return pair.first == key;
+        });
+        return it;
+    }
 
     template<typename K, typename V>
     std::pair<iterator, bool> insert_impl(K&& key, V&& value) {

@@ -93,13 +93,11 @@ public:
     using iterator = Iterator;
     using const_iterator = ConstIterator;
 
-    Vector() : allocator_() {
+    Vector(const allocator_type& alloc) noexcept : allocator_(alloc) {
         buf_.begin_ = buf_.end_ = buf_.capacity_ = nullptr;
     }
 
-    Vector(const allocator_type& alloc) : allocator_(alloc) {
-        buf_.begin_ = buf_.end_ = buf_.capacity_ = nullptr;
-    }
+    Vector() noexcept(noexcept(Allocator())) : Vector(Allocator()) {}
 
     Vector(size_type n, const allocator_type& alloc = allocator_type())
         : allocator_(alloc) {
@@ -169,7 +167,7 @@ public:
         }
         if (capacity() >= other.size()) {
             pointer new_end = std::uninitialized_copy(other.begin(), other.end(), buf_.begin_);
-            destroy_range(buf_.end_, new_end);
+            std::destroy(buf_.end_, new_end);
             buf_.end_ = new_end;
         } else {
             Vector tmp(other, allocator_);
@@ -197,7 +195,7 @@ public:
             } else {
                 if (capacity() >= other.size()) {
                     pointer new_end = std::uninitialized_move(other.begin(), other.end(), buf_.begin_);
-                    destroy_range(buf_.end_, new_end);
+                    std::destroy(buf_.end_, new_end);
                     buf_.end_ = new_end;
                     other.clear();
                 } else {
@@ -220,7 +218,7 @@ public:
 
     void resize(size_type count, const_reference value) {
         if (count < size()) {
-            destroy_range(buf_.begin_ + count, buf_.end_);
+            std::destroy(buf_.begin_ + count, buf_.end_);
             buf_.end_ = buf_.begin_ + count;
         } else if (count > size()) {
             if (count > capacity()) {
@@ -295,7 +293,7 @@ public:
         reallocate(size());
     }
 
-    iterator erase(const_iterator pos) {
+    iterator erase(const_iterator pos) noexcept(std::is_nothrow_move_assignable_v<value_type>) {
         pointer erase_pos = buf_.begin_ + (pos - cbegin());
         if (erase_pos != buf_.end_ - 1) {
             std::move(erase_pos + 1, buf_.end_, erase_pos);
@@ -312,7 +310,7 @@ public:
     }
 
     void clear() noexcept {
-        destroy_range(buf_.begin_, buf_.end_);
+        std::destroy(buf_.begin_, buf_.end_);
         buf_.end_ = buf_.begin_;
     }
 
@@ -363,11 +361,12 @@ public:
     iterator begin() noexcept { return iterator(buf_.begin_); }
     iterator end() noexcept { return iterator(buf_.end_); }
 
-    friend void swap(Vector& lhs, Vector& rhs) noexcept {
+    void swap(Vector& rhs) noexcept {
+        using std::swap;
         if constexpr (AllocTraits::propagate_on_container_swap::value) {
-            std::swap(lhs.allocator_, rhs.allocator_);
+            swap(allocator_, rhs.allocator_);
         }
-        Buffer::swap(lhs.buf_, rhs.buf_);
+        buf_.swap(buf_, rhs.buf_);
     }
 
 private:
@@ -407,10 +406,11 @@ private:
         const_pointer data() const noexcept { return begin_; }
         bool empty() const noexcept { return begin_ == end_; }
 
-        static void swap(Buffer& lhs, Buffer& rhs) noexcept {
-            std::swap(lhs.begin_, rhs.begin_);
-            std::swap(lhs.end_, rhs.end_);
-            std::swap(lhs.capacity_, rhs.capacity_);
+        void swap(Buffer& lhs, Buffer& rhs) noexcept {
+            using std::swap;
+            swap(lhs.begin_, rhs.begin_);
+            swap(lhs.end_, rhs.end_);
+            swap(lhs.capacity_, rhs.capacity_);
         }
     } buf_;
 
@@ -433,38 +433,23 @@ private:
         AllocTraits::destroy(allocator_, ptr);
     }
 
-    void destroy_range(pointer first, pointer last) noexcept {
-        for (pointer p = first; p != last; ++p) {
-            destroy_at(p);
-        }
-    }
-
     template<typename Iter>
     void construct_range(pointer first, pointer last, Iter iter) {
-        pointer current = first;
+        auto current = first;
         try {
-            while (current != last) {
-                construct_at(current, *iter);
-                ++current;
-                ++iter;
-            }
-        }
-        catch (...) {
-            destroy_range(first, current);
+            current = std::uninitialized_copy_n(iter, last - first, first);
+        } catch (...) {
+            std::destroy(first, current);
             throw;
         }
     }
 
     void construct_range(pointer first, pointer last, const_reference value) {
-        pointer current = first;
+        auto current = first;
         try {
-            while (current != last) {
-                construct_at(current, value);
-                ++current;
-            }
-        }
-        catch (...) {
-            destroy_range(first, current);
+            current = std::uninitialized_fill_n(first, last - first, value);
+        } catch (...) {
+            std::destroy(first, current);
             throw;
         }
     }
@@ -482,8 +467,7 @@ private:
         try {
             construct_range(buf_.begin_, buf_.begin_ + n, value);
             buf_.end_ = buf_.begin_ + n;
-        }
-        catch (...) {
+        } catch (...) {
             deallocate(buf_.begin_, n);
             throw;
         }
@@ -504,8 +488,7 @@ private:
         try {
             construct_range(buf_.begin_, buf_.begin_ + n, first);
             buf_.end_ = buf_.begin_ + n;
-        }
-        catch (...) {
+        } catch (...) {
             deallocate(buf_.begin_, static_cast<size_type>(n));
             throw;
         }
@@ -517,13 +500,12 @@ private:
 
         try {
             new_end = std::uninitialized_move(buf_.begin_, buf_.end_, new_begin);
-        }
-        catch (...) {
+        } catch (...) {
             deallocate(new_begin, new_cap);
             throw;
         }
 
-        destroy_range(buf_.begin_, buf_.end_);
+        std::destroy(buf_.begin_, buf_.end_);
         deallocate(buf_.begin_, capacity());
 
         buf_.begin_ = new_begin;
@@ -542,14 +524,13 @@ private:
             construct_at(new_end, std::forward<Args>(args)...);
             ++new_end;
             new_end = std::uninitialized_move(buf_.begin_ + index, buf_.end_, new_end);
-        }
-        catch (...) {
-            destroy_range(new_begin, new_end);
+        } catch (...) {
+            std::destroy(new_begin, new_end);
             deallocate(new_begin, new_cap);
             throw;
         }
 
-        destroy_range(buf_.begin_, buf_.end_);
+        std::destroy(buf_.begin_, buf_.end_);
         deallocate(buf_.begin_, capacity());
 
         buf_.begin_ = new_begin;
@@ -557,5 +538,10 @@ private:
         buf_.capacity_ = new_begin + new_cap;
     }
 };
+
+template <typename T, typename Allocator>
+void swap(Vector<T, Allocator>& lhs, Vector<T, Allocator>& rhs) noexcept {
+    lhs.swap(rhs);
+}
 
 }

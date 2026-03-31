@@ -9,6 +9,9 @@
 #include <cstdlib>
 #include <utility>
 #include <cstdint>
+#include <algorithm>
+#include <numeric>
+#include <iterator>
 
 bool polynomial::MonomialCompare::operator()(const Monomial& m1, const Monomial& m2) const noexcept {
     int32_t m1_deg = m1.total_deg();
@@ -32,6 +35,7 @@ bool polynomial::MonomialCompare::operator()(const Monomial& m1, const Monomial&
         ++iter_m1;
         ++iter_m2;
     }
+
     return m1.coefficient() < m2.coefficient();
 }
 
@@ -74,29 +78,21 @@ void polynomial::Monomial::parse_from_string(const std::string& str) {
     std::string s = str;
     s.erase(std::remove(s.begin(), s.end(), ' '), s.end());
 
-    size_t i = 0;
-    bool has_explicit_coefficient = false;
-    bool negative = false;
+    auto it = s.cbegin();
+    auto end = s.cend();
 
-    if (s[i] == '+' || s[i] == '-') {
-        negative = (s[i] == '-');
-        ++i;
+    bool negative = false;
+    if (it != end && (*it == '+' || *it == '-')) {
+        negative = (*it == '-');
+        ++it;
     }
 
-    if (i < s.size() && (std::isdigit(s[i]) || s[i] == '.')) {
-        size_t start = i;
-        while (i < s.size() && std::isdigit(s[i])) {
-            ++i;
-        }
-
-        if (i < s.size() && s[i] == '.') {
-            ++i;
-            while (i < s.size() && std::isdigit(s[i])) {
-                ++i;
-            }
-        }
-
-        coefficient_ = std::stod(s.substr(start, i - start));
+    bool has_explicit_coefficient = false;
+	if (it != end && (std::isdigit(*it) || *it == '.')) {
+        auto start = it;
+        it = std::find_if(it, end, 
+            [](uint8_t c) { return !std::isdigit(c) && c != '.'; });
+        coefficient_ = std::stod(std::string(start, it));
         has_explicit_coefficient = true;
     }
 
@@ -104,35 +100,29 @@ void polynomial::Monomial::parse_from_string(const std::string& str) {
         coefficient_ = -coefficient_;
     }
 
-    while (i < s.size()) {
-        if (s[i] == '*') {
-            ++i;
+    while (it != end) {
+        if (*it == '*') {
+            ++it;
             continue;
         }
-
-        if (!std::isalpha(s[i])) {
+        if (!std::isalpha(*it)) {
             throw std::invalid_argument("Invalid variable name");
         }
-
-        uint8_t var_name = s[i];
-        ++i;
+        uint8_t var_name = *it;
+        ++it;
         int32_t power = 1;
-
-        if (i < s.size() && s[i] == '^') {
-            ++i;
-            if (i >= s.size() || !std::isdigit(s[i])) {
+        if (it != end && *it == '^') {
+            ++it;
+            if (it == end || !std::isdigit(*it)) {
                 throw std::invalid_argument("Invalid power after '^'");
             }
-
-            size_t power_start = i;
-            while (i < s.size() && std::isdigit(s[i])) {
-                ++i;
-            }
-            power = std::stoi(s.substr(power_start, i - power_start));
+            auto power_start = it;
+            it = std::find_if(it, end, [](uint8_t c) { return !std::isdigit(c); });
+            power = std::stoi(std::string(power_start, it));
         }
-
         add_variable({ var_name, power });
     }
+
 
     if (is_zero()) {
         variables_.clear();
@@ -149,30 +139,18 @@ polynomial::Monomial::Monomial(const std::string& str)
 }
 
 int32_t polynomial::Monomial::total_deg() const noexcept {
-    int32_t deg = 0;
-    for (const auto& var : variables_) {
-        deg += var.power_;
-    }
-    return deg;
+    return std::accumulate(variables_.cbegin(), variables_.cend(), 0, 
+        [](int32_t sum, const Variable& var) {
+        return sum + var.power_;
+    });
 }
 
 bool polynomial::Monomial::is_similar(const Monomial& other) const noexcept {
-    if (variables_.size() != other.variables_.size()) {
-        return false;
-    }
-
-    auto iter1 = variables_.begin();
-    auto iter2 = other.variables_.begin();
-    auto end1 = variables_.end();
-
-    while (iter1 != end1) {
-        if (iter1->name_ != iter2->name_ || iter1->power_ != iter2->power_) {
-            return false;
-        }
-        ++iter1;
-        ++iter2;
-    }
-    return true;
+    return variables_.size() == other.variables_.size() &&
+           std::equal(variables_.cbegin(), variables_.cend(), other.variables_.cbegin(),
+               [](const Variable& v1, const Variable& v2) {
+                   return v1.name_ == v2.name_ && v1.power_ == v2.power_;
+               });
 }
 
 polynomial::Monomial& polynomial::Monomial::operator*=(double scalar) noexcept {
@@ -199,39 +177,24 @@ polynomial::Monomial& polynomial::Monomial::operator*=(const Monomial& other) {
 
     coefficient_ *= other.coefficient_;
 
-    variables_t res;
-    auto iter1 = variables_.cbegin();
-    auto iter2 = other.variables_.cbegin();
-    auto end1 = variables_.cend();
-    auto end2 = other.variables_.cend();
+    auto other_vars{ other.variables_ };
+    variables_.merge(std::move(other_vars));
 
-    while (iter1 != end1 && iter2 != end2) {
-        if (iter1->name_ < iter2->name_) {
-            res.insert(*iter1);
-            ++iter1;
-        } else if (iter1->name_ > iter2->name_) {
-            res.insert(*iter2);
-            ++iter2;
+    auto it = variables_.begin();
+    auto end = variables_.end();
+    while (it != end) {
+        auto next = std::next(it);
+        while (next != end && next->name_ == it->name_) {
+            it->power_ += next->power_;
+            next = variables_.erase(next);
+        }
+        if (it->power_ == 0) {
+            it = variables_.erase(it);
         } else {
-            int32_t new_pow = iter1->power_ + iter2->power_;
-            if (new_pow != 0) {
-                res.insert({ iter1->name_, new_pow });
-            }
-            ++iter1;
-            ++iter2;
+            ++it;
         }
     }
 
-    while (iter1 != end1) {
-        res.insert(*iter1);
-        ++iter1;
-    }
-
-    while (iter2 != end2) {
-        res.insert(*iter2);
-        ++iter2;
-    }
-    variables_ = std::move(res);
     return *this;
 }
 

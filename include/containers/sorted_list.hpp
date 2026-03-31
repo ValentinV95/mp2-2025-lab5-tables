@@ -23,10 +23,7 @@ public:
 
     template<typename It>
     SortedList(It begin, It end) {
-        while (begin != end) {
-            list_.push_back(*begin);
-            ++begin;
-        }
+        std::copy(begin, end, std::back_inserter(list_));
         sort();
     }
 
@@ -41,17 +38,17 @@ public:
     const_reference back()  const { return list_.back(); }
 
     iterator insert(const_reference data) {
-        auto pos = search(data);
+        auto pos = std::lower_bound(begin(), end(), data, comp_);
         return list_.insert(pos, data);
     }
 
     iterator insert(T&& data) {
-        auto pos = search(data);
+        auto pos = std::lower_bound(begin(), end(), data, comp_);
         return list_.insert(pos, std::move(data));
     }
 
     iterator insert_unique(const_reference data) {
-        auto pos = search(data);
+        auto pos = std::lower_bound(begin(), end(), data, comp_);
         if (pos != end() && !comp_(data, *pos) && !comp_(*pos, data)) {
             return pos;
         }
@@ -59,7 +56,7 @@ public:
     }
 
     iterator insert_unique(T&& data) {
-        auto pos = search(data);
+        auto pos = std::lower_bound(begin(), end(), data, comp_);
         if (pos != end() && !comp_(data, *pos) && !comp_(*pos, data)) {
             return pos;
         }
@@ -67,19 +64,17 @@ public:
     }
 
     iterator find(const_reference key) noexcept {
-        for (auto it = begin(), end1 = end(); it != end1; ++it) {
-            if (!comp_(*it, key) && !comp_(key, *it)) {
-                return it;
-            }
+        auto it = std::lower_bound(begin(), end(), key, comp_);
+        if (it != end() && !comp_(key, *it) && !comp_(*it, key)) {
+            return it;
         }
         return end();
     }
 
     const_iterator find(const_reference key) const noexcept {
-        for (auto it = begin(), end1 = end(); it != end1; ++it) {
-            if (!comp_(*it, key) && !comp_(key, *it)) {
-                return it;
-            }
+        auto it = std::lower_bound(begin(), end(), key, comp_);
+        if (it != end() && !comp_(key, *it) && !comp_(*it, key)) {
+            return it;
         }
         return end();
     }
@@ -100,31 +95,15 @@ public:
     const_iterator cbegin()  const noexcept { return list_.cbegin(); }
     const_iterator cend()    const noexcept { return list_.cend(); }
 
-    friend void swap(SortedList& lhs, SortedList& rhs) noexcept {
-        swap(lhs.list_, rhs.list_);
+    void swap(SortedList& rhs) noexcept {
+        using std::swap;
+        swap(list_, rhs.list_);
+        swap(comp_, rhs.comp_);
     }
 
 private:
     List<value_type> list_;
     Compare comp_;
-
-    iterator search(const_reference value) noexcept {
-        auto it1 = begin();
-        auto end1 = end();
-        while (it1 != end1 && comp_(*it1, value)) {
-            ++it1;
-        }
-        return it1;
-    }
-
-    const_iterator search(const_reference value) const noexcept {
-        auto it1 = begin();
-        auto end1 = end();
-        while (it1 != end1 && comp_(*it1, value)) {
-            ++it1;
-        }
-        return it1;
-    }
 
     void sort() noexcept {
         list_.sort(comp_);
@@ -138,5 +117,10 @@ private:
         list_.push_back(std::move(data));
     }
 };
+
+template <typename T, typename Compare>
+void swap(SortedList<T, Compare>& lhs, SortedList<T, Compare>& rhs) noexcept {
+    lhs.swap(rhs);
+}
 
 }

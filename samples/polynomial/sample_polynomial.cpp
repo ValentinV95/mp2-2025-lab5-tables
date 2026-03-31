@@ -38,7 +38,6 @@ public:
     virtual size_type size() const noexcept = 0;
     virtual size_type op_count() const noexcept = 0;
     virtual std::string type_name() const noexcept = 0;
-
 };
 
 template <typename Key, typename Value>
@@ -104,6 +103,7 @@ public:
     using typename ITable<Key, Value>::mapped_type;
     using typename ITable<Key, Value>::value_type;
     using typename ITable<Key, Value>::size_type;
+
     void insert(const value_type& value) override { table_.insert(value); }
     void insert(value_type&& value) override { table_.insert(std::move(value)); }
     std::optional<mapped_type> find(const key_type& key) const override {
@@ -131,6 +131,7 @@ public:
     using typename ITable<Key, Value>::mapped_type;
     using typename ITable<Key, Value>::value_type;
     using typename ITable<Key, Value>::size_type;
+
     void insert(const value_type& value) override { table_.insert(value); }
     void insert(value_type&& value) override { table_.insert(std::move(value)); }
     std::optional<mapped_type> find(const key_type& key) const override {
@@ -222,8 +223,7 @@ private:
             auto result = table->find(key);
             if (result) {
                 std::cout << "Found in " << table->type_name() << ": " << key << " -> " << *result << std::endl;
-            } 
-            else {
+            } else {
                 std::cout << "Not found in " << table->type_name() << ": " << key << std::endl;
             }
             std::cout << "Operations: " << table->op_count() << std::endl;
@@ -253,8 +253,7 @@ private:
                 res += monom.coefficient();
             }
             return res;
-        }
-        else {
+        } else {
             tables::HashTable<uint8_t, double> var_values;
 			for (uint8_t var : vars) {
                 std::cout << "Enter value for variable '" << var << "': ";
@@ -281,56 +280,62 @@ private:
     }
 
     void perform_operation() const {
-
-        for (const auto& table : tables_) {
-            std::cout << "Possible operations: \n";
-            std::cout << "1. Addition\n";
-            std::cout << "2. Subtraction\n";
-            std::cout << "3. Multiplication\n";
-            std::cout << "4. Count at a point\n";
-            std::cout << "Enter your choice: ";
-            std::string choice;
-            std::getline(std::cin, choice);
-            if (choice == "4") {
-                std::string key;
-                std::cout << "Enter a key: ";
-                std::getline(std::cin, key);
-                auto poly_opt = table->find(key);
-                if (poly_opt) {
-                    double result = counting_at_point(*poly_opt);
-                    std::cout << "Value at the point: " << result << std::endl;
+        while (true) {
+            for (const auto& table : tables_) {
+                std::cout << "Possible operations: \n";
+                std::cout << "1. Count at a point\n";
+                std::cout << "2. Addition\n";
+                std::cout << "3. Subtraction\n";
+                std::cout << "4. Multiplication\n";
+                std::cout << "5. Back to main menu\n";
+                std::cout << "Enter your choice: ";
+                std::string choice;
+                std::getline(std::cin, choice);
+                if (choice == "1") {
+                    std::string key;
+                    std::cout << "Enter a key: ";
+                    std::getline(std::cin, key);
+                    auto poly_opt = table->find(key);
+					std::cout << "Operations: " << table->op_count() << std::endl;
+                    if (poly_opt) {
+                        double result = counting_at_point(*poly_opt);
+                        std::cout << "Value at the point: " << result << std::endl;
+                    } else {
+                        std::cout << "Polynomial not found for key: " << key << std::endl;
+                    }
                 } else {
-                    std::cout << "Polynomial not found for key: " << key << std::endl;
-                }
-            } else {
-                std::string key1, key2;
-                std::cout << "Enter the first key: ";
-                std::getline(std::cin, key1);
-                std::cout << "Enter the second key: ";
-                std::getline(std::cin, key2);
-                auto poly1_opt = table->find(key1);
-                auto poly2_opt = table->find(key2);
-                if (poly1_opt && poly2_opt) {
-                    switch (choice[0]) {
-                        case '1':
+                    std::string key1, key2;
+                    std::cout << "Enter the first key: ";
+                    std::getline(std::cin, key1);
+                    std::cout << "Enter the second key: ";
+                    std::getline(std::cin, key2);
+                    auto poly1_opt = table->find(key1);
+                    auto poly2_opt = table->find(key2);
+                    std::cout << "Operations: " << table->op_count() << std::endl;
+                    if (poly1_opt && poly2_opt) {
+                        switch (choice[0]) {
+                        case '2':
                             std::cout << "Result of addition: " << *poly1_opt + *poly2_opt << std::endl;
                             break;
-                        case '2':
+                        case '3':
                             std::cout << "Result of subtraction: " << *poly1_opt - *poly2_opt << std::endl;
                             break;
-                        case '3':
+                        case '4':
                             std::cout << "Result of multiplication: " << *poly1_opt * *poly2_opt << std::endl;
+                            break;
+                        case '5':
                             break;
                         default:
                             std::cout << "Invalid operation choice." << std::endl;
+                        }
+                    } else {
+                        if (!poly1_opt) std::cout << "Polynomial not found for key: " << key1 << std::endl;
+                        if (!poly2_opt) std::cout << "Polynomial not found for key: " << key2 << std::endl;
                     }
-                } else {
-                    if (!poly1_opt) std::cout << "Polynomial not found for key: " << key1 << std::endl;
-                    if (!poly2_opt) std::cout << "Polynomial not found for key: " << key2 << std::endl;
                 }
-            }
-            
 
+
+            }
         }
 
     }

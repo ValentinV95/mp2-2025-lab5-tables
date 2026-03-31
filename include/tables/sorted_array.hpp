@@ -31,19 +31,11 @@ public:
     }
 
     iterator find(const key_type& key) {
-        auto pos = lower_bound(data_.begin(), data_.end(), key);
-        if (pos != data_.end() && pos->first == key) {
-            return iterator(pos);
-        }
-        return end();
+        return find_impl(data_.begin(), data_.end(), key);
     }
 
     const_iterator find(const key_type& key) const {
-        auto pos = lower_bound(data_.begin(), data_.end(), key);
-        if (pos != data_.end() && pos->first == key) {
-            return const_iterator(pos);
-        }
-        return end();
+        return find_impl(data_.begin(), data_.end(), key);
     }
 
     iterator erase(iterator pos) {
@@ -56,9 +48,7 @@ public:
 
     iterator erase(const key_type& key) {
         auto it = find(key);
-        if (it != end()) {
-            return erase(it);
-        }
+        if (it != end()) return erase(it);
         return end();
 	}
 
@@ -84,36 +74,29 @@ private:
     size_type size_ = 0;
     mutable size_type count_ = 0;
 
-    template<typename Iter>
-    Iter lower_bound_impl(Iter first, Iter last, const key_type& key) const {
-        auto count = std::distance(first, last);
-        while (count > 0) {
-            ++count_;
-            auto step = count / 2;
-            auto mid = first + step;
+    template <typename Iter>
+    Iter find_impl(Iter first, Iter last, const key_type& key) const {
+        auto pos = std::lower_bound(first, last, key,
+            [this](const value_type& element, const key_type& key) {
+                ++count_;
+                return element.first < key;
+            }
+        );
 
-            if (mid->first < key) {
-                first = mid + 1;
-                count -= step + 1;
-            }
-            else {
-                count = step;
-            }
+        if (pos != last && pos->first == key) {
+            return pos;
         }
-        return first;
-    }
-
-    iterator lower_bound(iterator first, iterator last, const key_type& key) {
-        return lower_bound_impl(first, last, key);
-    }
-
-    const_iterator lower_bound(const_iterator first, const_iterator last, const key_type& key) const {
-        return lower_bound_impl(first, last, key);
+        return last;
     }
 
     template<typename K, typename V>
     std::pair<iterator, bool> insert_impl(K&& key, V&& value) {
-        auto pos = lower_bound(data_.begin(), data_.end(), key);
+        auto pos = std::lower_bound(data_.begin(), data_.end(), key,
+            [this](const value_type& element, const key_type& key) {
+                ++count_;
+                return element.first < key;
+            }
+        );
 
         if (pos != data_.end()  && pos->first == key) {
             pos->second = std::forward<V>(value);

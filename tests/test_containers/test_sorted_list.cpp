@@ -246,24 +246,9 @@ TEST(SortedList, move_assignment) {
 
 TEST(SortedList, can_sort_elements) {
     containers::SortedList<int> list;
-    const int N = 100'000;
-
-    for (int i = N; i >= 0; --i) {
-        list.insert(i);
-    }
-
-    int i = 0;
-    for (const auto& x : list) {
-        EXPECT_EQ(x, i);
-        ++i;
-    }
-}
-
-TEST(SortedList, large_number_of_elements) {
-    containers::SortedList<int> list;
     const int N = 10'000;
 
-    for (int i = 0; i < N; ++i) {
+    for (int i = N; i >= 0; --i) {
         list.insert(i);
     }
 

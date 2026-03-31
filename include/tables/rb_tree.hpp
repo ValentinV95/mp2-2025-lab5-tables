@@ -215,63 +215,25 @@ public:
     }
 
     iterator erase(iterator pos) noexcept {
-        if (pos == end()) return end();
-        Node* node = pos.node_;
-        iterator next = pos;
-        ++next;
-        erase_node(node);
-        return next;
+        return erase_impl(pos);
     }
 
     iterator erase(const_iterator pos) noexcept {
-        if (pos == end()) return end();
-        Node* node = pos.node_;
-        iterator next(pos);
-        ++next;
-        erase_node(node);
-        return next;
+        return erase_impl(pos);
 	}
 
     iterator erase(const key_type& key) noexcept {
         auto it = find(key);
-        if (it != end()) {
-            return erase(it);
-        }
+        if (it != end()) return erase(it);
         return end();
 	}
 
     iterator find(const key_type& key) noexcept {
-        Node* curr = root_;
-        while (!is_nil(curr)) {
-            ++count_;
-            if (comp_(key, curr->data_.first)) {
-                curr = curr->left_;
-            }
-            else if (comp_(curr->data_.first, key)) {
-                curr = curr->right_;
-            }
-            else {
-                return iterator(curr, nil_);
-            }
-        }
-        return end();
+        return find_impl<iterator>(root_, nil_, key);
     }
 
     const_iterator find(const key_type& key) const noexcept {
-        Node* curr = root_;
-        while (!is_nil(curr)) {
-            ++count_;
-            if (comp_(key, curr->data_.first)) {
-                curr = curr->left_;
-            }
-            else if (comp_(curr->data_.first, key)) {
-                curr = curr->right_;
-            }
-            else {
-                return const_iterator(curr, nil_);
-            }
-        }
-        return end();
+        return find_impl<const_iterator>(root_, nil_, key);
     }
 
     size_type op_count() const noexcept { return count_; }
@@ -447,8 +409,7 @@ private:
                     set_black(y);
                     set_red(z->grandparent());
                     z = z->grandparent();
-                }
-                else {
+                } else {
                     if (z == z->parent_->right_) {
                         z = z->parent_;
                         left_rotate(z);
@@ -457,8 +418,7 @@ private:
                     set_red(z->grandparent());
                     right_rotate(z->grandparent());
                 }
-            }
-            else {
+            } else {
                 Node* y = z->grandparent()->left_; 
 
                 if (is_red(y)) {
@@ -466,8 +426,7 @@ private:
                     set_black(y);
                     set_red(z->grandparent());
                     z = z->grandparent();
-                }
-                else {
+                } else {
                     if (z == z->parent_->left_) {
                         z = z->parent_;
                         right_rotate(z);
@@ -497,8 +456,7 @@ private:
                 if (is_black(w->left_) && is_black(w->right_)) {
                     set_red(w);
                     x = x->parent_;
-                }
-                else {
+                } else {
                     if (is_black(w->right_)) {
                         set_black(w->left_);
                         set_red(w);
@@ -511,8 +469,7 @@ private:
                     left_rotate(x->parent_);
                     x = root_;
                 }
-            }
-            else {
+            } else {
                 Node* w = x->parent_->left_;
 
                 if (is_red(w)) {
@@ -525,8 +482,7 @@ private:
                 if (is_black(w->right_) && is_black(w->left_)) {
                     set_red(w);
                     x = x->parent_;
-                }
-                else {
+                } else {
                     if (is_black(w->left_)) {
                         set_black(w->right_);
                         set_red(w);
@@ -564,20 +520,17 @@ private:
         if (is_nil(z->left_)) {
             x = z->right_;
             transplant(z, z->right_);
-        }
-        else if (is_nil(z->right_)) {
+        } else if (is_nil(z->right_)) {
             x = z->left_;
             transplant(z, z->left_);
-        }
-        else {
+        } else {
             y = min(z->right_);
             y_original_color = y->color_;
             x = y->right_;
 
             if (y->parent_ == z) {
                 x->parent_ = y;
-            }
-            else {
+            } else {
                 transplant(y, y->right_);
                 y->right_ = z->right_;
                 y->right_->parent_ = y;
@@ -597,6 +550,32 @@ private:
         }
     }
 
+    template <typename Iter>
+    Iter find_impl(Node* begin, Node* end, const key_type& key) const noexcept {
+        Node* curr = begin;
+        while (curr != end) {
+            ++count_;
+            if (comp_(key, curr->data_.first)) {
+                curr = curr->left_;
+            } else if (comp_(curr->data_.first, key)) {
+                curr = curr->right_;
+            } else {
+                return Iter(curr, nil_);
+            }
+        }
+        return Iter(end, nil_);
+    }
+
+    template <typename Iter>
+	Iter erase_impl(Iter pos) noexcept {
+        if (pos == end()) return end();
+        Node* node = pos.node_;
+        Iter next = pos;
+        ++next;
+        erase_node(node);
+        return next;
+    }
+
     template <typename K, typename V>
     std::pair<iterator, bool> insert_impl(K&& key, V&& value) {
         Node* parent = nil_;
@@ -608,11 +587,9 @@ private:
 
             if (comp_(key, curr->data_.first)) {
                 curr = curr->left_;
-            }
-            else if (comp_(curr->data_.first, key)) {
+            } else if (comp_(curr->data_.first, key)) {
                 curr = curr->right_;
-            }
-            else {
+            } else {
                 curr->data_.second = std::forward<V>(value);
                 return { iterator(curr, nil_), false };
             }
@@ -626,11 +603,9 @@ private:
 
         if (is_nil(parent)) {
             root_ = new_node;
-        }
-        else if (comp_(new_node->data_.first, parent->data_.first)) {
+        } else if (comp_(new_node->data_.first, parent->data_.first)) {
             parent->left_ = new_node;
-        }
-        else {
+        } else {
             parent->right_ = new_node;
         }
 
@@ -661,8 +636,7 @@ private:
                 left_child->parent_ = new_curr;
                 new_curr->left_ = left_child;
                 stack.push({ other_curr->left_, left_child });
-            }
-            else {
+            } else {
                 new_curr->left_ = my_nil;
             }
             if (other_curr->right_ != other_nil) {
@@ -673,8 +647,7 @@ private:
                 right_child->parent_ = new_curr;
                 new_curr->right_ = right_child;
                 stack.push({ other_curr->right_, right_child });
-            }
-            else {
+            } else {
                 new_curr->right_ = my_nil;
             }
         }
