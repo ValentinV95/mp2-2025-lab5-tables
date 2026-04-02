@@ -1,6 +1,7 @@
 #include "polynomial/polynomial.hpp"
 #include "polynomial/monomial.hpp"
 #include "containers/sorted_list.hpp"
+#include "containers/vector.hpp"
 #include <limits>
 #include <string>
 #include <iostream>
@@ -38,24 +39,35 @@ polynomial::Polynomial::Polynomial(const polynomial::Monomial& monom) {
     }
 }
 
-polynomial::Polynomial::Polynomial(std::initializer_list<polynomial::Monomial> init)
-    : monomials_(init.begin(), init.end()) {
+template <typename Iter>
+polynomial::Polynomial::Polynomial(Iter monoms_begin, Iter monoms_end)
+    : monomials_(monoms_begin, monoms_end) {
     combine_like_terms();
+}
+
+polynomial::Polynomial::Polynomial(std::initializer_list<Monomial> init)
+    : Polynomial(init.begin(), init.end()) {
 }
 
 void polynomial::Polynomial::parse_from_string(const std::string& str) {
     std::string s = str;
     s.erase(std::remove(s.begin(), s.end(), ' '), s.end());
-    size_t start = 0;
-    while (start < s.length()) {
-        size_t end = std::find_if(s.begin() + start + 1, s.end(),
-            [](uint8_t c) { return c == '+' || c == '-'; }) - s.begin();
-        std::string monom_str = s.substr(start, end - start);
-        if (!monom_str.empty()) {
-            monomials_.insert(Monomial(monom_str));
-        }
-        start = end;
+
+    size_t count = std::count_if(s.begin(), s.end(), 
+        [](uint8_t c) { return c == '+' || c == '-'; });
+    containers::Vector<std::string> temp;
+    temp.reserve(count + 1);
+
+    auto start = s.begin();
+    auto end = s.end();
+    while (start != end) {
+        auto next = std::find_if(std::next(start), end, 
+            [](uint8_t c) { return c == '+' || c == '-'; });
+        temp.push_back(std::string(start, next));
+        start = next;
     }
+	monomials_ = std::move(monomials_t(temp.begin(), temp.end()));
+    combine_like_terms();
 }
 
 polynomial::Polynomial::Polynomial(const std::string& str) {
@@ -64,36 +76,35 @@ polynomial::Polynomial::Polynomial(const std::string& str) {
 }
 
 containers::SortedList<uint8_t> polynomial::Polynomial::get_variables() const noexcept {
-    containers::SortedList<uint8_t> vars;
+    containers::SortedList<uint8_t> temp;
     for (const auto& monom : monomials_) {
         for (const auto& var : monom) {
-            vars.insert_unique(var.name_);
+            temp.insert_unique(var.name_);
         }
     }
-    return vars;
+    return temp;
 }
 
-polynomial::Polynomial& polynomial::Polynomial::operator+=(const Monomial& rhs) {
+polynomial::Polynomial& polynomial::Polynomial::operator+=(Monomial rhs) {
     if (rhs.is_zero()) return *this;
-    monomials_.insert(rhs);
+    monomials_.insert(std::move(rhs));
     combine_like_terms();
     return *this;
 }
 
-polynomial::Polynomial& polynomial::Polynomial::operator-=(const Monomial& rhs) {
-    return *this += (-1.0) * rhs;
+polynomial::Polynomial& polynomial::Polynomial::operator-=(Monomial rhs) {
+    return *this += (-1.0) * std::move(rhs);
 }
 
-polynomial::Polynomial& polynomial::Polynomial::operator+=(const Polynomial& rhs) {
+polynomial::Polynomial& polynomial::Polynomial::operator+=(Polynomial rhs) {
     if (rhs.is_zero()) return *this;
-    auto temp{ rhs.monomials_ };
-    monomials_.merge(std::move(temp));
+    monomials_.merge(std::move(rhs.monomials_));
     combine_like_terms();
     return *this;
 }
 
-polynomial::Polynomial& polynomial::Polynomial::operator-=(const Polynomial& rhs) {
-    return *this += (-1) * rhs;
+polynomial::Polynomial& polynomial::Polynomial::operator-=(Polynomial rhs) {
+    return *this += (-1.0) * std::move(rhs);
 }
 
 polynomial::Polynomial& polynomial::Polynomial::operator*=(double scalar) noexcept {
@@ -104,7 +115,7 @@ polynomial::Polynomial& polynomial::Polynomial::operator*=(double scalar) noexce
     }
     if (std::abs(scalar - 1.0) > eps) {
 		std::for_each(monomials_.begin(), monomials_.end(), 
-            [scalar](Monomial& m) { m *= scalar; });
+            [scalar](auto& m) { m *= scalar; });
         combine_like_terms();
     }
 
@@ -116,56 +127,67 @@ polynomial::Polynomial& polynomial::Polynomial::operator*=(const Monomial& rhs) 
         monomials_.clear();
         return *this;
     }
-
     std::for_each(monomials_.begin(), monomials_.end(), 
-        [&rhs](Monomial& m) { m *= rhs; });
+        [&rhs](auto& m) { m *= rhs; });
     combine_like_terms();
     return *this;
 }
 
-polynomial::Polynomial& polynomial::Polynomial::operator*=(const Polynomial& rhs) {
+polynomial::Polynomial& polynomial::Polynomial::operator*=(Monomial&& rhs) noexcept {
     if (rhs.is_zero()) {
         monomials_.clear();
         return *this;
     }
-
-    monomials_t temp;
-    for (const auto& monom1 : monomials_) {
-        for (const auto& monom2 : rhs.monomials_) {
-            temp.insert(monom1 * monom2);
-        }
-    }
-    monomials_ = std::move(temp);
+    const auto& rhs_copy = rhs;
+    std::for_each(monomials_.begin(), monomials_.end(), 
+        [&rhs_copy](auto& m) { m *= rhs_copy; });
     combine_like_terms();
     return *this;
 }
 
-polynomial::Polynomial polynomial::operator+(Polynomial lhs, const Polynomial& rhs) {
-    return lhs += rhs;
+polynomial::Polynomial& polynomial::Polynomial::operator*=(Polynomial rhs) {
+    if (rhs.is_zero()) {
+        monomials_.clear();
+        return *this;
+    }
+    containers::Vector<Monomial> temp;
+    temp.reserve(monomials_.size() * rhs.monomials_.size());
+    for (const auto& monom1 : monomials_) {
+        for (const auto& monom2 : rhs.monomials_) {
+            temp.push_back(monom1 * monom2);
+        }
+    }
+    monomials_ = std::move(monomials_t(temp.begin(), temp.end()));
+    combine_like_terms();
+    return *this;
 }
 
-polynomial::Polynomial polynomial::operator-(Polynomial lhs, const Polynomial& rhs) {
-    return lhs -= rhs;
+polynomial::Polynomial polynomial::operator+(Polynomial lhs, Polynomial rhs) {
+    return lhs += std::move(rhs);
+}
+
+polynomial::Polynomial polynomial::operator-(Polynomial lhs, Polynomial rhs) {
+    return lhs -= std::move(rhs);
 }
 
 polynomial::Polynomial polynomial::operator*(Polynomial lhs, double scalar) noexcept {
     return lhs *= scalar;
 }
 
-polynomial::Polynomial polynomial::operator*(double scalar, const Polynomial& rhs) noexcept {
+polynomial::Polynomial polynomial::operator*(double scalar, Polynomial rhs) noexcept {
     return rhs * scalar;
 }
 
-polynomial::Polynomial polynomial::operator*(Polynomial lhs, const Monomial& rhs) {
-    return lhs *= rhs;
+polynomial::Polynomial polynomial::operator*(Polynomial lhs, Monomial rhs) {
+    return lhs *= std::move(rhs);
 }
 
-polynomial::Polynomial polynomial::operator*(const Monomial& lhs, const Polynomial& rhs) {
-    return rhs * lhs;
+polynomial::Polynomial polynomial::operator*(Monomial lhs, Polynomial rhs) {
+    return rhs *= std::move(lhs);
 }
 
-polynomial::Polynomial polynomial::operator*(Polynomial lhs, const Polynomial& rhs) {
-    return lhs *= rhs;
+polynomial::Polynomial polynomial::operator*(Polynomial lhs, Polynomial rhs) {
+    return lhs *= std::move(rhs);
 }
 
 bool polynomial::operator==(const Polynomial& p1, const Polynomial& p2) noexcept {

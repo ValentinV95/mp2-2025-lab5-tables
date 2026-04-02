@@ -8,16 +8,20 @@ class Polynomial {
 public:
     Polynomial() = default;
     Polynomial(const Monomial& monom);
+    template <typename Iter>
+    Polynomial(Iter monoms_begin, Iter monoms_end);
     Polynomial(std::initializer_list<Monomial> init);
     Polynomial(const std::string& str);
 
-    Polynomial& operator+=(const Monomial& rhs);
-    Polynomial& operator-=(const Monomial& rhs);
-    Polynomial& operator+=(const Polynomial& rhs);
-    Polynomial& operator-=(const Polynomial& rhs);
+    Polynomial& operator+=(Monomial rhs);
+    Polynomial& operator-=(Monomial rhs);
+    Polynomial& operator+=(Polynomial rhs);
+    Polynomial& operator-=(Polynomial rhs);
     Polynomial& operator*=(double scalar) noexcept;
     Polynomial& operator*=(const Monomial& rhs) noexcept;
-    Polynomial& operator*=(const Polynomial& rhs);
+    Polynomial& operator*=(Monomial&& rhs) noexcept;
+
+    Polynomial& operator*=(Polynomial rhs);
 
     auto begin()        noexcept { return monomials_.begin(); }
     auto end()          noexcept { return monomials_.end(); }
@@ -42,13 +46,13 @@ private:
     void parse_from_string(const std::string& str);
 };
 
-Polynomial operator+(Polynomial lhs, const Polynomial& rhs);
-Polynomial operator-(Polynomial lhs, const Polynomial& rhs);
+Polynomial operator+(Polynomial lhs, Polynomial rhs);
+Polynomial operator-(Polynomial lhs, Polynomial rhs);
 Polynomial operator*(Polynomial lhs, double scalar) noexcept;
-Polynomial operator*(double scalar, const Polynomial& rhs) noexcept;
-Polynomial operator*(Polynomial lhs, const Monomial& rhs);
-Polynomial operator*(const Monomial& lhs, const Polynomial& rhs);
-Polynomial operator*(Polynomial lhs, const Polynomial& rhs);
+Polynomial operator*(double scalar, Polynomial rhs) noexcept;
+Polynomial operator*(Polynomial lhs, Monomial rhs);
+Polynomial operator*(Monomial lhs, Polynomial rhs);
+Polynomial operator*(Polynomial lhs, Polynomial rhs);
 
 bool operator==(const Polynomial& p1, const Polynomial& p2) noexcept;
 bool operator!=(const Polynomial& p1, const Polynomial& p2) noexcept;

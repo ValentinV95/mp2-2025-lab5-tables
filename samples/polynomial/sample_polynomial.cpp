@@ -13,6 +13,7 @@
 #include <cmath>
 #include <cstdint>
 #include <algorithm>
+#include <stdexcept>
 
 template <typename Key, typename Value>
 class ITable {
@@ -174,6 +175,10 @@ public:
             std::cout << "Enter your choice: ";
             std::string choice;
             std::getline(std::cin, choice);
+			if (choice.empty()) {
+                std::cout << "No input provided. Try again." << std::endl;
+                continue;
+            }
             switch (choice[0]) {
                 case '1': insert_poly();       break;
                 case '2': find_poly();         break;
@@ -257,9 +262,15 @@ private:
             tables::HashTable<uint8_t, double> var_values;
 			for (uint8_t var : vars) {
                 std::cout << "Enter value for variable '" << var << "': ";
-                double val;
-                std::cin >> val;
-                var_values.insert({var, val});
+                std::string val;
+                std::getline(std::cin, val);
+                try {
+                    double num = std::stod(val);
+                    var_values.insert({var, num});
+                } catch (const std::invalid_argument&) {
+                    std::cerr << "Invalid value for variable '" << var << "'. Assuming 0." << std::endl;
+                    var_values.insert({var, 0.0});
+                }
             }
 			for (const auto& monom : poly) {
                 double monom_value = monom.coefficient();
@@ -291,7 +302,13 @@ private:
                 std::cout << "Enter your choice: ";
                 std::string choice;
                 std::getline(std::cin, choice);
-                if (choice == "1") {
+				if (choice.empty()) {
+                    std::cout << "No input provided. Try again." << std::endl;
+                    continue;
+                }
+				if (choice == "5") {
+                    return;
+                } else if (choice == "1") {
                     std::string key;
                     std::cout << "Enter a key: ";
                     std::getline(std::cin, key);
@@ -303,7 +320,7 @@ private:
                     } else {
                         std::cout << "Polynomial not found for key: " << key << std::endl;
                     }
-                } else {
+                } else if (choice == "2" || choice == "3" || choice == "4") {
                     std::string key1, key2;
                     std::cout << "Enter the first key: ";
                     std::getline(std::cin, key1);
@@ -323,8 +340,6 @@ private:
                         case '4':
                             std::cout << "Result of multiplication: " << *poly1_opt * *poly2_opt << std::endl;
                             break;
-                        case '5':
-                            break;
                         default:
                             std::cout << "Invalid operation choice." << std::endl;
                         }
@@ -332,6 +347,8 @@ private:
                         if (!poly1_opt) std::cout << "Polynomial not found for key: " << key1 << std::endl;
                         if (!poly2_opt) std::cout << "Polynomial not found for key: " << key2 << std::endl;
                     }
+                } else {
+                    std::cout << "Invalid choice. Try again." << std::endl;
                 }
 
 

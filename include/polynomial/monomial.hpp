@@ -29,11 +29,13 @@ struct VariableValueCompare {
 class Monomial {
     using variables_t = containers::SortedList<Variable, VariableCompare>;
 public:
+    template <typename Iter>
+    Monomial(double coeff, Iter vars_begin, Iter vars_end);
     Monomial(double coeff = 1.0, std::initializer_list<Variable> vars = {});
     Monomial(const std::string& str);
-
+    
     Monomial& operator*=(double scalar) noexcept;
-    Monomial& operator*=(const Monomial& other);
+    Monomial& operator*=(Monomial other) noexcept;
     void add_variable(const Variable& var);
 
     auto begin()        noexcept { return variables_.begin(); }
@@ -57,6 +59,7 @@ private:
     variables_t variables_;
 
     void parse_from_string(const std::string& str);
+    void normalize() noexcept;
 };
 
 struct MonomialCompare {
@@ -66,7 +69,7 @@ struct MonomialCompare {
 
 Monomial operator*(double scalar, const Monomial& other) noexcept;
 Monomial operator*(Monomial other, double scalar) noexcept;
-Monomial operator*(Monomial lhs, const Monomial& rhs) noexcept;
+Monomial operator*(Monomial lhs, Monomial rhs) noexcept;
 
 bool operator==(const Monomial& m1, const Monomial& m2) noexcept;
 bool operator!=(const Monomial& m1, const Monomial& m2) noexcept;

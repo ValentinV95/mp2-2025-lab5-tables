@@ -11,19 +11,16 @@
 
 namespace containers {
 
-template<typename T, typename Allocator = std::allocator<T>>
+template<typename T>
 class Vector {
 public:
     using value_type = T;
-    using allocator_type = Allocator;
     using size_type = std::size_t;
     using difference_type = std::ptrdiff_t;
     using reference = T&;
     using const_reference = const T&;
-    using pointer = typename std::allocator_traits<Allocator>::pointer;
-    using const_pointer = typename std::allocator_traits<Allocator>::const_pointer;
-
-    using AllocTraits = std::allocator_traits<Allocator>;
+    using pointer = T*;
+    using const_pointer = const T*;
 
     class Iterator {
     public:
@@ -93,59 +90,33 @@ public:
     using iterator = Iterator;
     using const_iterator = ConstIterator;
 
-    Vector(const allocator_type& alloc) noexcept : allocator_(alloc) {
+    Vector() noexcept {
         buf_.begin_ = buf_.end_ = buf_.capacity_ = nullptr;
     }
 
-    Vector() noexcept(noexcept(Allocator())) : Vector(Allocator()) {}
-
-    Vector(size_type n, const allocator_type& alloc = allocator_type())
-        : allocator_(alloc) {
+    Vector(size_type n) {
         allocate_and_construct_n(n, value_type());
     }
 
-    Vector(size_type n, const_reference value, const allocator_type& alloc = allocator_type())
-        : allocator_(alloc) {
+    Vector(size_type n, const_reference value) {
         allocate_and_construct_n(n, value);
     }
 
-    Vector(const Vector& other)
-        : allocator_(AllocTraits::select_on_container_copy_construction(other.allocator_)) {
+    Vector(const Vector& other) {
         allocate_and_copy(other.begin(), other.end());
     }
 
-    Vector(const Vector& other, const allocator_type& alloc)
-        : allocator_(alloc) {
-        allocate_and_copy(other.begin(), other.end());
-    }
-
-    Vector(Vector&& other) noexcept
-        : allocator_(std::move(other.allocator_))
-        , buf_(std::move(other.buf_)) {
+    Vector(Vector&& other) noexcept : buf_(std::move(other.buf_)) {
         other.buf_.begin_ = other.buf_.end_ = other.buf_.capacity_ = nullptr;
     }
 
-    Vector(Vector&& other, const allocator_type& alloc)
-        : allocator_(alloc) {
-        if (allocator_ == other.allocator_) {
-            buf_ = std::move(other.buf_);
-            other.buf_.begin_ = other.buf_.end_ = other.buf_.capacity_ = nullptr;
-        } else {
-            allocate_and_copy(std::make_move_iterator(other.begin()),
-                std::make_move_iterator(other.end()));
-            other.clear();
-        }
-    }
-
     template<typename Iter>
-    Vector(Iter first, Iter last, const allocator_type& alloc = allocator_type())
-        : allocator_(alloc) {
+    Vector(Iter first, Iter last) {
         allocate_and_copy(first, last);
     }
 
-    Vector(std::initializer_list<value_type> init,
-        const allocator_type& alloc = allocator_type())
-        : Vector(init.begin(), init.end(), alloc) {
+    Vector(std::initializer_list<value_type> init)
+        : Vector(init.begin(), init.end()) {
     }
 
     ~Vector() {
@@ -157,21 +128,13 @@ public:
         if (this == &other) {
             return *this;
         }
-        if constexpr (AllocTraits::propagate_on_container_copy_assignment::value) {
-            if (allocator_ != other.allocator_) {
-                clear();
-                deallocate(buf_.begin_, capacity());
-                allocator_ = other.allocator_;
-                buf_.begin_ = buf_.end_ = buf_.capacity_ = nullptr;
-            }
-        }
         if (capacity() >= other.size()) {
             pointer new_end = std::uninitialized_copy(other.begin(), other.end(), buf_.begin_);
             std::destroy(buf_.end_, new_end);
             buf_.end_ = new_end;
         } else {
-            Vector tmp(other, allocator_);
-            swap(*this, tmp);
+            Vector tmp(other);
+            swap(tmp);
         }
         return *this;
     }
@@ -180,35 +143,16 @@ public:
         if (this == &other) {
             return *this;
         }
-        if constexpr (AllocTraits::propagate_on_container_move_assignment::value) {
-            clear();
-            deallocate(buf_.begin_, capacity());
-            allocator_ = std::move(other.allocator_);
-            buf_ = std::move(other.buf_);
-            other.buf_.begin_ = other.buf_.end_ = other.buf_.capacity_ = nullptr;
+        if (capacity() >= other.size()) {
+            pointer new_end = std::uninitialized_move(other.begin(), other.end(), buf_.begin_);
+            std::destroy(buf_.end_, new_end);
+            buf_.end_ = new_end;
+            other.clear();
         } else {
-            if (allocator_ == other.allocator_) {
-                clear();
-                deallocate(buf_.begin_, capacity());
-                buf_ = std::move(other.buf_);
-                other.buf_.begin_ = other.buf_.end_ = other.buf_.capacity_ = nullptr;
-            } else {
-                if (capacity() >= other.size()) {
-                    pointer new_end = std::uninitialized_move(other.begin(), other.end(), buf_.begin_);
-                    std::destroy(buf_.end_, new_end);
-                    buf_.end_ = new_end;
-                    other.clear();
-                } else {
-                    Vector tmp(std::move(other), allocator_);
-                    swap(*this, tmp);
-                }
-            }
+            Vector tmp(std::move(other));
+            swap(tmp);
         }
         return *this;
-    }
-
-    allocator_type get_allocator() const noexcept {
-        return allocator_;
     }
 
     void reserve(size_type new_cap) {
@@ -362,15 +306,10 @@ public:
     iterator end() noexcept { return iterator(buf_.end_); }
 
     void swap(Vector& rhs) noexcept {
-        using std::swap;
-        if constexpr (AllocTraits::propagate_on_container_swap::value) {
-            swap(allocator_, rhs.allocator_);
-        }
         buf_.swap(buf_, rhs.buf_);
     }
 
 private:
-    Allocator allocator_;
 
     struct Buffer {
         pointer begin_ = nullptr;
@@ -415,22 +354,22 @@ private:
     } buf_;
 
     pointer allocate(size_type n) {
-        return n != 0 ? AllocTraits::allocate(allocator_, n) : nullptr;
+        return n != 0 ? static_cast<pointer>(::operator new(n * sizeof(value_type))) : nullptr;
     }
 
     void deallocate(pointer ptr, size_type n) noexcept {
         if (ptr && n > 0) {
-            AllocTraits::deallocate(allocator_, ptr, n);
+            ::operator delete(ptr, n * sizeof(value_type));
         }
     }
 
     template<typename... Args>
     void construct_at(pointer ptr, Args&&... args) {
-        AllocTraits::construct(allocator_, ptr, std::forward<Args>(args)...);
+        ::new (static_cast<void*>(ptr)) value_type(std::forward<Args>(args)...);
     }
 
     void destroy_at(pointer ptr) noexcept {
-        AllocTraits::destroy(allocator_, ptr);
+        ptr->~value_type();
     }
 
     template<typename Iter>
@@ -539,8 +478,8 @@ private:
     }
 };
 
-template <typename T, typename Allocator>
-void swap(Vector<T, Allocator>& lhs, Vector<T, Allocator>& rhs) noexcept {
+template <typename T>
+void swap(Vector<T>& lhs, Vector<T>& rhs) noexcept {
     lhs.swap(rhs);
 }
 

@@ -60,15 +60,19 @@ void polynomial::Monomial::add_variable(const Variable& var) {
     }
 }
 
-polynomial::Monomial::Monomial(double coeff, std::initializer_list<Variable> vars)
+template <typename Iter>
+polynomial::Monomial::Monomial(double coeff, Iter vars_begin, Iter vars_end)
     : coefficient_(coeff) {
-    for (const auto& var : vars) {
-        if (var.power_ < 0) {
+    for (auto it = vars_begin; it != vars_end; ++it) {
+        if (it->power_ < 0) {
             throw std::invalid_argument("Negative power in variable");
         }
-        add_variable(var);
+        add_variable(*it);
     }
 }
+
+polynomial::Monomial::Monomial(double coeff, std::initializer_list<Variable> vars)
+    : Monomial(coeff, vars.begin(), vars.end()) {}
 
 void polynomial::Monomial::parse_from_string(const std::string& str) {
     if (str.empty()) {
@@ -133,6 +137,27 @@ void polynomial::Monomial::parse_from_string(const std::string& str) {
     }
 }
 
+void polynomial::Monomial::normalize() noexcept {
+    if (is_zero()) {
+        variables_.clear();
+        return;
+    }
+    auto it = variables_.begin();
+    auto end = variables_.end();
+    while (it != end) {
+        auto next = std::next(it);
+        while (next != end && next->name_ == it->name_) {
+            it->power_ += next->power_;
+            next = variables_.erase(next);
+        }
+        if (it->power_ == 0) {
+            it = variables_.erase(it);
+        } else {
+            ++it;
+        }
+    }
+}
+
 polynomial::Monomial::Monomial(const std::string& str)
     : coefficient_(1.0) {
     parse_from_string(str);
@@ -166,35 +191,13 @@ polynomial::Monomial& polynomial::Monomial::operator*=(double scalar) noexcept {
     return *this;
 }
 
-polynomial::Monomial& polynomial::Monomial::operator*=(const Monomial& other) {
-    if (std::abs(other.coefficient()) < std::numeric_limits<double>::epsilon()) {
-        variables_.clear();
-        return *this;
-    }
+polynomial::Monomial& polynomial::Monomial::operator*=(Monomial other) noexcept {
     if (variables_.empty() && other.variables_.empty()) {
         return *this;
     }
-
-    coefficient_ *= other.coefficient_;
-
-    auto other_vars{ other.variables_ };
-    variables_.merge(std::move(other_vars));
-
-    auto it = variables_.begin();
-    auto end = variables_.end();
-    while (it != end) {
-        auto next = std::next(it);
-        while (next != end && next->name_ == it->name_) {
-            it->power_ += next->power_;
-            next = variables_.erase(next);
-        }
-        if (it->power_ == 0) {
-            it = variables_.erase(it);
-        } else {
-            ++it;
-        }
-    }
-
+    *this *= other.coefficient_;
+    variables_.merge(std::move(other.variables_));
+    normalize();
     return *this;
 }
 
@@ -206,15 +209,13 @@ polynomial::Monomial polynomial::operator*(double scalar, const Monomial& other)
     return other * scalar;
 }
 
-polynomial::Monomial polynomial::operator*(Monomial lhs, const Monomial& rhs) noexcept {
-    return lhs *= rhs;
+polynomial::Monomial polynomial::operator*(Monomial lhs, Monomial rhs) noexcept {
+    return lhs *= std::move(rhs);
 }
 
 bool polynomial::operator==(const Monomial& m1, const Monomial& m2) noexcept {
-    if (std::abs(m1.coefficient() - m2.coefficient()) > std::numeric_limits<double>::epsilon()) {
-        return false;
-    }
-    return m1.is_similar(m2);
+    return (std::abs(m1.coefficient() - m2.coefficient()) < std::numeric_limits<double>::epsilon())
+        && m1.is_similar(m2);
 }
 
 bool polynomial::operator!=(const Monomial& m1, const Monomial& m2) noexcept {

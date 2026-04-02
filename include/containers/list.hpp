@@ -8,23 +8,19 @@
 
 namespace containers {
 
-template <typename T, typename Allocator = std::allocator<T>>
+template <typename T>
 class List {
 private:
     struct Node;
 public:
     using value_type = T;
-    using allocator_type = Allocator;
     using size_type = size_t;
     using difference_type = ptrdiff_t;
     using reference = T&;
     using const_reference = const T&;
-    using pointer = typename std::allocator_traits<Allocator>::pointer;
-    using const_pointer = typename std::allocator_traits<Allocator>::const_pointer;
-
-    using NodeAllocator = typename std::allocator_traits<Allocator>::
-        template rebind_alloc<Node>;
-    using AllocTraits = std::allocator_traits<NodeAllocator>;
+    using pointer = T*;
+    using const_pointer = const T*;
+    
 
     class Iterator {
     public:
@@ -128,12 +124,7 @@ public:
     using iterator = Iterator;
     using const_iterator = ConstIterator;
 
-    List() : node_allocator_(), size_(0) {
-        sentinel_.next_ = sentinel_.prev_ = &sentinel_;
-    }
-
-    List(const allocator_type& alloc)
-        : node_allocator_(alloc), size_(0) {
+    List() : size_(0) {
         sentinel_.next_ = sentinel_.prev_ = &sentinel_;
     }
 
@@ -147,21 +138,33 @@ public:
     }
 
     List(const List& other)
-        : node_allocator_(
-            AllocTraits::select_on_container_copy_construction(other.node_allocator_))
-        , size_(0) {
+        : size_(0) {
         sentinel_.next_ = sentinel_.prev_ = &sentinel_;
-        copy_nodes_from(other);
-    }
-    List(const List& other, const allocator_type& alloc)
-        : node_allocator_(alloc), size_(0) {
-        sentinel_.next_ = sentinel_.prev_ = &sentinel_;
-        copy_nodes_from(other);
+        Node* curr = other.sentinel_.next_;
+        Node* copy_prev = &sentinel_;
+        try {
+            while (curr != &other.sentinel_) {
+                Node* p = create_node(curr->data_);
+                copy_prev->next_ = p;
+                p->prev_ = copy_prev;
+                p->next_ = &sentinel_;
+                copy_prev = p;
+
+                curr = curr->next_;
+                ++size_;
+            }
+        }
+        catch (...) {
+            clear();
+            throw;
+        }
+
+        sentinel_.prev_ = copy_prev;
+        copy_prev->next_ = &sentinel_;
     }
 
     List(List&& other) noexcept
-        : node_allocator_(std::move(other.node_allocator_)),
-        size_(other.size_) {
+        : size_(other.size_) {
         if (!other.empty()) {
             sentinel_.next_ = other.sentinel_.next_;
             sentinel_.prev_ = other.sentinel_.prev_;
@@ -175,37 +178,10 @@ public:
             sentinel_.next_ = sentinel_.prev_ = &sentinel_;
         }
     }
-    List(List&& other, const allocator_type& alloc)
-        : node_allocator_(alloc), size_(0) {
-        if (node_allocator_ == other.node_allocator_) {
-            sentinel_.next_ = other.sentinel_.next_;
-            sentinel_.prev_ = other.sentinel_.prev_;
-            if (!other.empty()) {
-                sentinel_.next_->prev_ = &sentinel_;
-                sentinel_.prev_->next_ = &sentinel_;
-            }
-            size_ = other.size_;
-            other.sentinel_.next_ = &other.sentinel_;
-            other.sentinel_.prev_ = &other.sentinel_;
-            other.size_ = 0;
-        } else {
-            sentinel_.next_ = sentinel_.prev_ = &sentinel_;
-            copy_nodes_from(other);
-            other.clear();
-        }
-    }
 
     List& operator=(const List& other) {
-        if constexpr (AllocTraits::propagate_on_container_copy_assignment::value) {
-            List tmp(other);
-            swap(tmp);
-        } else if (node_allocator_ == other.node_allocator_) {
-            List tmp(other);
-            swap(tmp);
-        } else {
-            clear();
-            copy_nodes_from(other); 
-        }
+        List tmp(other);
+        swap(tmp);
         return *this;
     }
 
@@ -234,7 +210,6 @@ public:
     const_reference front() const noexcept { return sentinel_.next_->data_; }
     reference       back()        noexcept { return sentinel_.prev_->data_; }
     const_reference back()  const noexcept { return sentinel_.prev_->data_; }
-    allocator_type  get_allocator() const noexcept { return allocator_type(node_allocator_); }
 
     iterator        begin()         noexcept { return iterator(sentinel_.next_); }
     iterator        end()           noexcept { return iterator(&sentinel_); }
@@ -244,14 +219,10 @@ public:
     const_iterator  cend()    const noexcept { return const_iterator(&sentinel_); }
 
     void swap(List& rhs) noexcept {
-
-        std::swap(sentinel_.next_, rhs.sentinel_.next_);
-        std::swap(sentinel_.prev_, rhs.sentinel_.prev_);
-        std::swap(size_, rhs.size_);
-
-        if constexpr (AllocTraits::propagate_on_container_swap::value) {
-            swap(node_allocator_, rhs.node_allocator_);
-        }
+        using std::swap;
+        swap(sentinel_.next_, rhs.sentinel_.next_);
+        swap(sentinel_.prev_, rhs.sentinel_.prev_);
+        swap(size_, rhs.size_);
 
         if (!empty()) {
             sentinel_.next_->prev_ = &sentinel_;
@@ -269,46 +240,6 @@ public:
             rhs.sentinel_.prev_ = &rhs.sentinel_;
         }
     }
-
-
-private:
-
-    template<typename... Args>
-    Node* create_node(Args&&... args) {
-        Node* p = AllocTraits::allocate(node_allocator_, 1);
-        AllocTraits::construct(node_allocator_, p, std::forward<Args>(args)...);
-        return p;
-    }
-
-    void destroy_node(Node* p) noexcept {
-        AllocTraits::destroy(node_allocator_, p);
-        AllocTraits::deallocate(node_allocator_, p, 1);
-    }
-
-    void copy_nodes_from(const List& other) {
-        Node* curr = other.sentinel_.next_;
-        Node* copy_prev = &sentinel_;
-        try {
-            while (curr != &other.sentinel_) {
-                Node* p = create_node(curr->data_);
-                copy_prev->next_ = p;
-                p->prev_ = copy_prev;
-                p->next_ = &sentinel_;
-                copy_prev = p;
-
-                curr = curr->next_;
-                ++size_;
-            }
-        } catch (...) {
-            clear();
-            throw;
-        }
-
-        sentinel_.prev_ = copy_prev;
-        copy_prev->next_ = &sentinel_;
-    }
-
-public:
 
     template <typename Iter>
     void insert(Iter first, Iter last) {
@@ -393,76 +324,6 @@ public:
     }
 
 
-private:
-
-    template<typename Compare = std::less<T>>
-    Node* merge_sort(Node* head, Compare comp) noexcept {
-        if (!head || head->next_ == &sentinel_) {
-            return head;
-        }
-
-        Node* slow = head;
-        Node* fast = head->next_;
-        while (fast != &sentinel_ && fast->next_ != &sentinel_) {
-            slow = slow->next_;
-            fast = fast->next_->next_;
-        }
-
-        Node* mid = slow->next_;
-        slow->next_ = &sentinel_;
-        if (mid != &sentinel_) {
-            mid->prev_ = nullptr;
-        }
-
-        Node* left = merge_sort(head, comp);
-        Node* right = merge_sort(mid, comp);
-
-        if (!left) return right;
-        if (!right) return left;
-
-        Node* res = nullptr;
-        if (comp(left->data_, right->data_)) {
-            res = left;
-            left = left->next_;
-        } else {
-            res = right;
-            right = right->next_;
-        }
-
-        Node* tail = res;
-        tail->next_ = nullptr;
-        tail->prev_ = nullptr;
-
-        while (left != &sentinel_ && right != &sentinel_) {
-            if (comp(left->data_, right->data_)) {
-                tail->next_ = left;
-                left->prev_ = tail;
-                left = left->next_;
-            } else {
-                tail->next_ = right;
-                right->prev_ = tail;
-                right = right->next_;
-            }
-            tail = tail->next_;
-            tail->next_ = nullptr;
-        }
-
-        if (left != &sentinel_) {
-            tail->next_ = left;
-            left->prev_ = tail;
-            while (tail->next_ != &sentinel_) {
-                tail = tail->next_;
-            }
-        } else if (right != &sentinel_) {
-            tail->next_ = right;
-            right->prev_ = tail;
-            while (tail->next_ != &sentinel_) {
-                tail = tail->next_;
-            }
-        }
-
-        return res;
-    }
 
 public:
 
@@ -550,15 +411,90 @@ private:
         template<typename... Args>
         Node(Args&&... args) : data_(std::forward<Args>(args)...), next_(nullptr), prev_(nullptr) {}
     };
-
-    NodeAllocator node_allocator_;
     size_type size_;
     Node sentinel_;
 
+    template<typename... Args>
+    Node* create_node(Args&&... args) {
+        return new Node(std::forward<Args>(args)...);
+    }
+
+    void destroy_node(Node* p) noexcept {
+        delete p;
+    }    
+    
+    template <typename Compare = std::less<T>>
+    Node* merge_sort(Node* head, Compare comp) noexcept {
+        if (!head || head->next_ == &sentinel_) {
+            return head;
+        }
+
+        Node* slow = head;
+        Node* fast = head->next_;
+        while (fast != &sentinel_ && fast->next_ != &sentinel_) {
+            slow = slow->next_;
+            fast = fast->next_->next_;
+        }
+
+        Node* mid = slow->next_;
+        slow->next_ = &sentinel_;
+        if (mid != &sentinel_) {
+            mid->prev_ = nullptr;
+        }
+
+        Node* left = merge_sort(head, comp);
+        Node* right = merge_sort(mid, comp);
+
+        if (!left) return right;
+        if (!right) return left;
+
+        Node* res = nullptr;
+        if (comp(left->data_, right->data_)) {
+            res = left;
+            left = left->next_;
+        } else {
+            res = right;
+            right = right->next_;
+        }
+
+        Node* tail = res;
+        tail->next_ = nullptr;
+        tail->prev_ = nullptr;
+
+        while (left != &sentinel_ && right != &sentinel_) {
+            if (comp(left->data_, right->data_)) {
+                tail->next_ = left;
+                left->prev_ = tail;
+                left = left->next_;
+            } else {
+                tail->next_ = right;
+                right->prev_ = tail;
+                right = right->next_;
+            }
+            tail = tail->next_;
+            tail->next_ = nullptr;
+        }
+
+        if (left != &sentinel_) {
+            tail->next_ = left;
+            left->prev_ = tail;
+            while (tail->next_ != &sentinel_) {
+                tail = tail->next_;
+            }
+        } else if (right != &sentinel_) {
+            tail->next_ = right;
+            right->prev_ = tail;
+            while (tail->next_ != &sentinel_) {
+                tail = tail->next_;
+            }
+        }
+
+        return res;
+    }
 };
 
-template <typename T, typename Allocator>
-void swap(List<T, Allocator>& lhs, List<T, Allocator>& rhs) noexcept {
+template <typename T>
+void swap(List<T>& lhs, List<T>& rhs) noexcept {
     lhs.swap(rhs);
 }
 
