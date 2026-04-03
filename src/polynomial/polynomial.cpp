@@ -5,8 +5,7 @@
 #include <limits>
 #include <string>
 #include <iostream>
-#include <initializer_list>
-#include <memory>
+#include <cctype>
 #include <cstdlib>
 #include <algorithm>
 #include <utility>
@@ -39,20 +38,9 @@ polynomial::Polynomial::Polynomial(const polynomial::Monomial& monom) {
     }
 }
 
-template <typename Iter>
-polynomial::Polynomial::Polynomial(Iter monoms_begin, Iter monoms_end)
-    : monomials_(monoms_begin, monoms_end) {
-    combine_like_terms();
-}
-
-polynomial::Polynomial::Polynomial(std::initializer_list<Monomial> init)
-    : Polynomial(init.begin(), init.end()) {
-}
-
 void polynomial::Polynomial::parse_from_string(const std::string& str) {
     std::string s = str;
-    s.erase(std::remove(s.begin(), s.end(), ' '), s.end());
-
+    std::erase_if(s, [](auto ch) {return std::isspace(ch); });
     size_t count = std::count_if(s.begin(), s.end(), 
         [](uint8_t c) { return c == '+' || c == '-'; });
     containers::Vector<std::string> temp;
@@ -201,26 +189,19 @@ bool polynomial::operator!=(const Polynomial& p1, const Polynomial& p2) noexcept
 
 std::ostream& polynomial::operator<<(std::ostream& ostr, const polynomial::Polynomial& p) {
     if (p.is_zero()) {
-        ostr << "0";
-        return ostr;
+        return ostr << "0";
     }
 
-    bool first = true;
-    for (const auto& monom : p) {
-        if (first) {
-            ostr << monom;
-            first = false;
-            continue;
-        }
+    auto it = p.begin();
+    ostr << *it;
 
-        if (monom.coefficient() >= 0.0) {
+    std::for_each(std::next(it), p.end(), [&ostr](const auto& monom) {
+        if (monom.coefficient() >= 0) {
             ostr << " + " << monom;
         } else {
-            auto temp = monom;
-            temp.set_coefficient(-temp.coefficient());
-            ostr << " - " << temp;
+            ostr << " - " << (-1.0) * monom;
         }
-    }
+        });
 
     return ostr;
 }

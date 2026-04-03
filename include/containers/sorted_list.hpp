@@ -9,8 +9,8 @@ template <typename T, typename Compare = std::less<T>>
 class SortedList {
 public:
     using value_type = T;
-    using size_type = std::size_t;
-    using difference_type = std::ptrdiff_t;
+    using size_type = size_t;
+    using difference_type = ptrdiff_t;
     using reference = T&;
     using const_reference = const T&;
     using pointer = T*;
@@ -107,14 +107,6 @@ private:
 
     void sort() noexcept {
         list_.sort(comp_);
-    }
-
-    void push_back(const_reference data) {
-        list_.push_back(data);
-    }
-
-    void push_back(T&& data) {
-        list_.push_back(std::move(data));
     }
 };
 

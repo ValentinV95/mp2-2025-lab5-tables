@@ -10,7 +10,6 @@ template <typename Key,
     typename T,
     typename Compare = std::less<Key>>
 class RBTreeTable {
-private:
     struct Node;
 public:
     using key_type = Key;

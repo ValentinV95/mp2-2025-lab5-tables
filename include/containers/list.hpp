@@ -10,7 +10,6 @@ namespace containers {
 
 template <typename T>
 class List {
-private:
     struct Node;
 public:
     using value_type = T;
@@ -322,10 +321,6 @@ public:
         --size_;
         return next_it;
     }
-
-
-
-public:
 
     template<typename Compare = std::less<value_type>>
     void sort(Compare comp) noexcept {

@@ -9,8 +9,13 @@ public:
     Polynomial() = default;
     Polynomial(const Monomial& monom);
     template <typename Iter>
-    Polynomial(Iter monoms_begin, Iter monoms_end);
-    Polynomial(std::initializer_list<Monomial> init);
+    Polynomial(Iter monoms_begin, Iter monoms_end) 
+        : monomials_(monoms_begin, monoms_end) {
+        combine_like_terms();
+    }
+    Polynomial(std::initializer_list<Monomial> init) 
+        : Polynomial(init.begin(), init.end()) {
+    }
     Polynomial(const std::string& str);
 
     Polynomial& operator+=(Monomial rhs);

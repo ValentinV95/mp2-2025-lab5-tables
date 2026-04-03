@@ -3,8 +3,6 @@
 #include <string>
 #include <iostream>
 #include <cctype>
-#include <initializer_list>
-#include <memory>
 #include <stdexcept>
 #include <cstdlib>
 #include <utility>
@@ -20,23 +18,10 @@ bool polynomial::MonomialCompare::operator()(const Monomial& m1, const Monomial&
         return m1_deg > m2_deg;
     }
 
-    auto iter_m1 = m1.cbegin();
-    auto iter_m2 = m2.cbegin();
-    auto end_m1 = m1.cend();
-    auto end_m2 = m2.cend();
-
-    while (iter_m1 != end_m1 && iter_m2 != end_m2) {
-        if (iter_m1->name_ != iter_m2->name_) {
-            return iter_m1->name_ < iter_m2->name_;
-        }
-        if (iter_m1->power_ != iter_m2->power_) {
-            return iter_m1->power_ < iter_m2->power_;
-        }
-        ++iter_m1;
-        ++iter_m2;
-    }
-
-    return m1.coefficient() < m2.coefficient();
+    return std::lexicographical_compare(m1.cbegin(), m1.cend(), m2.cbegin(), m2.cend(),
+        [](const Variable& v1, const Variable& v2) {
+            return v1.name_ < v2.name_ || (v1.name_ == v2.name_ && v1.power_ < v2.power_);
+        });
 }
 
 void polynomial::Monomial::add_variable(const Variable& var) {
@@ -60,27 +45,13 @@ void polynomial::Monomial::add_variable(const Variable& var) {
     }
 }
 
-template <typename Iter>
-polynomial::Monomial::Monomial(double coeff, Iter vars_begin, Iter vars_end)
-    : coefficient_(coeff) {
-    for (auto it = vars_begin; it != vars_end; ++it) {
-        if (it->power_ < 0) {
-            throw std::invalid_argument("Negative power in variable");
-        }
-        add_variable(*it);
-    }
-}
-
-polynomial::Monomial::Monomial(double coeff, std::initializer_list<Variable> vars)
-    : Monomial(coeff, vars.begin(), vars.end()) {}
-
 void polynomial::Monomial::parse_from_string(const std::string& str) {
     if (str.empty()) {
         throw std::invalid_argument("Empty string");
     }
 
     std::string s = str;
-    s.erase(std::remove(s.begin(), s.end(), ' '), s.end());
+    std::erase_if(s, [](auto ch) {return std::isspace(ch); });
 
     auto it = s.cbegin();
     auto end = s.cend();

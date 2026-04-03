@@ -11,7 +11,6 @@ template <typename Key,
           typename Hasher = std::hash<Key>,
           typename Equal = std::equal_to<Key>>
 class HashTable {
-private:
     struct Bucket;
 public:
     using key_type = Key;

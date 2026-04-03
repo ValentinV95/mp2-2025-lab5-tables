@@ -30,8 +30,16 @@ class Monomial {
     using variables_t = containers::SortedList<Variable, VariableCompare>;
 public:
     template <typename Iter>
-    Monomial(double coeff, Iter vars_begin, Iter vars_end);
-    Monomial(double coeff = 1.0, std::initializer_list<Variable> vars = {});
+    Monomial(double coeff, Iter vars_begin, Iter vars_end) : coefficient_(coeff) {
+        for (auto it = vars_begin; it != vars_end; ++it) {
+            if (it->power_ < 0) {
+                throw std::invalid_argument("Negative power in variable");
+            }
+            add_variable(*it);
+        }
+    }
+    Monomial(double coeff = 1.0, std::initializer_list<Variable> vars = {}) 
+        : Monomial(coeff, vars.begin(), vars.end()) {}
     Monomial(const std::string& str);
     
     Monomial& operator*=(double scalar) noexcept;
