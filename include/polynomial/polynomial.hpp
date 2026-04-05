@@ -59,8 +59,12 @@ Polynomial operator*(Polynomial lhs, Monomial rhs);
 Polynomial operator*(Monomial lhs, Polynomial rhs);
 Polynomial operator*(Polynomial lhs, Polynomial rhs);
 
-bool operator==(const Polynomial& p1, const Polynomial& p2) noexcept;
-bool operator!=(const Polynomial& p1, const Polynomial& p2) noexcept;
+bool operator==(const Polynomial& lhs, const Polynomial& rhs) noexcept;
+bool operator!=(const Polynomial& lhs, const Polynomial& rhs) noexcept;
+bool operator<(const Polynomial& lhs, const Polynomial& rhs) noexcept;
+bool operator>(const Polynomial& lhs, const Polynomial& rhs) noexcept;
+bool operator<=(const Polynomial& lhs, const Polynomial& rhs) noexcept;
+bool operator>=(const Polynomial& lhs, const Polynomial& rhs) noexcept;
 
 std::ostream& operator<<(std::ostream& ostr, const Polynomial& p);
 

@@ -30,8 +30,13 @@ public:
         using pointer = T*;
         using reference = T&;
 
+        Iterator() = default;
         Iterator(const Iterator&) = default;
         Iterator& operator=(const Iterator&) = default;
+        Iterator(Iterator&&) = default;
+        Iterator& operator=(Iterator&&) = default;
+        ~Iterator() = default;
+        Iterator(pointer ptr = nullptr) : ptr_(ptr) {}
 
         reference operator*() const { return *ptr_; }
         pointer operator->() const { return ptr_; }
@@ -50,7 +55,6 @@ public:
 
     private:
         pointer ptr_;
-        Iterator(pointer ptr = nullptr) : ptr_(ptr) {}
         friend class Vector;
     };
 
@@ -62,9 +66,14 @@ public:
         using pointer = const T*;
         using reference = const T&;
 
+        ConstIterator() = default;
         ConstIterator(const ConstIterator&) = default;
         ConstIterator& operator=(const ConstIterator&) = default;
+        ConstIterator(ConstIterator&&) = default;
+        ConstIterator& operator=(ConstIterator&&) = default;
+        ~ConstIterator() = default;
         ConstIterator(const Iterator& it) : ptr_(&(*it)) {}
+        ConstIterator(const_pointer ptr = nullptr) : ptr_(ptr) {}
 
         const_reference operator*() const { return *ptr_; }
         const_pointer operator->() const { return ptr_; }
@@ -83,7 +92,6 @@ public:
 
     private:
         const_pointer ptr_;
-        ConstIterator(const_pointer ptr = nullptr) : ptr_(ptr) {}
         friend class Vector;
     };
 
@@ -247,8 +255,7 @@ public:
         return iterator(erase_pos);
     }
 
-    void pop_back() {
-        if (empty()) throw std::out_of_range("Vector::pop_back on empty vector");
+    void pop_back() noexcept {
         --buf_.end_;
         destroy_at(buf_.end_);
     }
@@ -278,25 +285,10 @@ public:
     pointer data() noexcept { return buf_.data(); }
     const_pointer data() const noexcept { return buf_.data(); }
 
-    reference front() {
-        if (empty()) throw std::out_of_range("Vector::front on empty vector");
-        return buf_.begin_[0];
-    }
-
-    const_reference front() const {
-        if (empty()) throw std::out_of_range("Vector::front on empty vector");
-        return buf_.begin_[0];
-    }
-
-    reference back() {
-        if (empty()) throw std::out_of_range("Vector::back on empty vector");
-        return *(buf_.end_ - 1);
-    }
-
-    const_reference back() const {
-        if (empty()) throw std::out_of_range("Vector::back on empty vector");
-        return *(buf_.end_ - 1);
-    }
+    reference front() noexcept { return buf_.begin_[0]; }
+    const_reference front() const noexcept { return buf_.begin_[0]; }
+    reference back() noexcept { return *(buf_.end_ - 1); }
+    const_reference back() const noexcept { return *(buf_.end_ - 1); }
 
     const_iterator begin() const noexcept { return const_iterator(buf_.begin_); }
     const_iterator end() const noexcept { return const_iterator(buf_.end_); }

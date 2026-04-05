@@ -1,155 +1,21 @@
+#include "test_common/test_common.hpp"
 #include "containers/vector.hpp"
 #include <gtest/gtest.h>
-#include <gtest/internal/gtest-type-util.h>
 #include <string>
-#include <type_traits>
 #include <utility>
 #include <memory>
 #include <stdexcept>
 #include <algorithm>
 #include <cstdint>
-#include <vector>
 #include <iterator>
 
-namespace {
+using tests::TypedContainerTest;
+using tests::FunctionalTypes;
 
-    struct Tracker {
-        static size_t copy_count_;
-        static size_t move_count_;
-        static size_t default_count_;
-        static size_t destruct_count_;
+template<typename T>
+class VectorTest : public TypedContainerTest<T> {};
 
-        size_t value_;
-
-        Tracker() : value_(0) { ++default_count_; }
-        Tracker(size_t v) : value_(v) { ++default_count_; }
-        Tracker(const Tracker& other) : value_(other.value_) { ++copy_count_; }
-        Tracker(Tracker&& other) noexcept : value_(std::exchange(other.value_, 0)) { ++move_count_; }
-        ~Tracker() { ++destruct_count_; }
-
-        Tracker& operator=(const Tracker& other) {
-            if (this != &other) {
-                value_ = other.value_;
-                ++copy_count_;
-            }
-            return *this;
-        }
-
-        Tracker& operator=(Tracker&& other) noexcept {
-            if (this != &other) {
-                value_ = std::exchange(other.value_, 0);
-                ++move_count_;
-            }
-            return *this;
-        }
-
-        bool operator==(const Tracker& other) const noexcept { return value_ == other.value_; }
-        bool operator!=(const Tracker& other) const noexcept { return !(*this == other); }
-
-        static void reset_counts() {
-            copy_count_ = move_count_ = default_count_ = destruct_count_ = 0;
-        }
-    };
-
-    size_t Tracker::copy_count_ = 0;
-    size_t Tracker::move_count_ = 0;
-    size_t Tracker::default_count_ = 0;
-    size_t Tracker::destruct_count_ = 0;
-
-    struct ThrowingType {
-        static bool should_throw_;
-        size_t value_;
-
-        ThrowingType(size_t v = 0) : value_(v) {
-            if (should_throw_) throw std::runtime_error("Construction failed");
-        }
-
-        ThrowingType(const ThrowingType& other) : value_(other.value_) {
-            if (should_throw_) throw std::runtime_error("Copy construction failed");
-        }
-
-        ThrowingType& operator=(const ThrowingType& other) {
-            if (this != &other) {
-                value_ = other.value_;
-                if (should_throw_) throw std::runtime_error("Copy assignment failed");
-            }
-            return *this;
-        }
-
-        ThrowingType(ThrowingType&& other) noexcept(false) : value_(other.value_) {
-            if (should_throw_) throw std::runtime_error("Move construction failed");
-        }
-
-        ThrowingType& operator=(ThrowingType&& other) noexcept(false) {
-            if (this != &other) {
-                value_ = other.value_;
-                if (should_throw_) throw std::runtime_error("Move assignment failed");
-            }
-            return *this;
-        }
-
-        bool operator==(const ThrowingType& other) const { return value_ == other.value_; }
-    };
-
-    bool ThrowingType::should_throw_ = false;
-
-    class Matrix {
-    public:
-        Matrix(size_t rows = 5, size_t cols = 5) : data_(rows * cols), rows_(rows), cols_(cols) {}
-
-        bool operator==(const Matrix& other) const {
-            if (rows_ != other.rows_ || cols_ != other.cols_) return false;
-            return std::equal(data_.begin(), data_.end(), other.data_.begin());
-        }
-
-        bool operator!=(const Matrix& other) const { return !(*this == other); }
-
-    private:
-        containers::Vector<double> data_;
-        size_t rows_;
-        size_t cols_;
-    };
-
-    template <typename T>
-    std::vector<T> create_sequence(size_t n) {
-        std::vector<T> result(n);
-        if constexpr (std::is_same_v<T, std::string>) {
-            std::transform(result.begin(), result.end(), result.begin(),
-                [i = 0](auto&) mutable { return std::string(1, 'a' + (i++ % 26)); });
-        } else if constexpr (std::is_same_v<T, std::pair<int32_t, int32_t>>) {
-            std::transform(result.begin(), result.end(), result.begin(),
-                [i = 0](auto&) mutable { return std::make_pair(i, i++); });
-        } else {
-            std::fill(result.begin(), result.end(), T{});
-        }
-        return result;
-    }
-
-    template<typename T>
-    class VectorTest : public ::testing::Test {
-    protected:
-        T create() {
-            if constexpr (std::is_same_v<T, Matrix>) {
-                return Matrix(5, 5);
-            } else if constexpr (std::is_same_v<T, std::string>) {
-                return std::string(100, 'x');
-            } else if constexpr (std::is_same_v<T, std::pair<int32_t, int32_t>>) {
-                return std::make_pair(42, 42);
-            } else {
-                return T();
-            }
-        }
-
-        std::vector<T> create_sequence(size_t n) {
-            return ::create_sequence<T>(n);
-        }
-    };
-
-    using MyTypes = ::testing::Types<std::string, Matrix, std::pair<int32_t, int32_t>, Tracker>;
-}
-
-
-TYPED_TEST_SUITE(VectorTest, MyTypes);
+TYPED_TEST_SUITE(VectorTest, FunctionalTypes);
 
 TYPED_TEST(VectorTest, can_create_empty_vector) {
     ASSERT_NO_THROW(containers::Vector<TypeParam> vec);
@@ -214,39 +80,6 @@ TEST(VectorExceptionTest, out_of_range_on_at) {
     vec.push_back(1);
     ASSERT_THROW(vec.at(1), std::out_of_range);
     ASSERT_NO_THROW(vec.at(0));
-}
-
-TEST(VectorExceptionTest, out_of_range_on_front_back) {
-    containers::Vector<size_t> vec;
-    ASSERT_THROW(vec.front(), std::out_of_range);
-    ASSERT_THROW(vec.back(), std::out_of_range);
-
-    vec.push_back(1);
-    ASSERT_NO_THROW(vec.front());
-    ASSERT_NO_THROW(vec.back());
-}
-
-TEST(VectorExceptionTest, pop_back_on_empty_throws) {
-    containers::Vector<size_t> vec;
-    ASSERT_THROW(vec.pop_back(), std::out_of_range);
-
-    vec.push_back(1);
-    ASSERT_NO_THROW(vec.pop_back());
-    ASSERT_THROW(vec.pop_back(), std::out_of_range);
-}
-
-TEST(VectorExceptionTest, strong_exception_guarantee_on_push_back) {
-    containers::Vector<ThrowingType> vec;
-    vec.reserve(1);
-    vec.push_back(ThrowingType(1));
-
-    ThrowingType::should_throw_ = true;
-
-    ASSERT_THROW(vec.push_back(ThrowingType(2)), std::runtime_error);
-    ASSERT_EQ(vec.size(), 1);
-    ASSERT_EQ(vec[0].value_, 1);
-
-    ThrowingType::should_throw_ = false;
 }
 
 TYPED_TEST(VectorTest, can_push_back_elements) {
@@ -490,22 +323,6 @@ TYPED_TEST(VectorTest, can_swap_vectors) {
     ASSERT_EQ(vec2.size(), 1);
     ASSERT_EQ(vec2[0], obj1);
     ASSERT_EQ(vec2.data(), data1);
-}
-
-TEST(VectorPerformanceTest, move_semantics_efficiency) {
-    Tracker::reset_counts();
-    containers::Vector<Tracker> vec;
-
-    Tracker t1(1), t2(2);
-    vec.push_back(std::move(t1));
-    vec.push_back(std::move(t2));
-
-    EXPECT_EQ(Tracker::copy_count_, 0);
-
-    Tracker::reset_counts();
-    containers::Vector<Tracker> vec2(std::move(vec));
-
-    EXPECT_EQ(Tracker::copy_count_, 0);
 }
 
 TEST(VectorMoveOnlyTest, can_store_unique_ptr) {

@@ -5,6 +5,8 @@
 #include <type_traits>
 #include <memory>
 #include <iterator>
+#include <compare>
+#include <algorithm>
 
 namespace containers {
 
@@ -29,45 +31,38 @@ public:
         using pointer = T*;
         using reference = T&;
 
-        Iterator(Node* node = nullptr) : curr_(node) {}
+        Iterator() = default;
         Iterator(const Iterator&) = default;
         Iterator& operator=(const Iterator&) = default;
+        Iterator(Iterator&&) = default;
+        Iterator& operator=(Iterator&&) = default;
+        ~Iterator() = default;
+        Iterator(Node* node = nullptr) : curr_(node) {}
+
         reference operator*() const noexcept { return curr_->data_; }
         pointer operator->() const noexcept { return &curr_->data_; }
-
         Iterator& operator++() noexcept {
             curr_ = curr_->next_;
             return *this;
         }
-
         Iterator operator++(int) noexcept {
             Iterator tmp = *this;
             ++(*this);
             return tmp;
         }
-
         Iterator& operator--() noexcept {
             curr_ = curr_->prev_;
             return *this;
         }
-
         Iterator operator--(int) noexcept {
             Iterator tmp = *this;
             --(*this);
             return tmp;
         }
-
-        bool operator==(const Iterator& other) const noexcept {
-            return curr_ == other.curr_;
-        }
-
-        bool operator!=(const Iterator& other) const noexcept {
-            return curr_ != other.curr_;
-        }
+        auto operator<=>(const Iterator& other) const noexcept = default;
 
     private:
         Node* curr_;
-
         friend class List;
     };
 
@@ -79,44 +74,40 @@ public:
         using pointer = const T*;
         using reference = const T&;
 
-        ConstIterator(const Node* node = nullptr) : curr_(node) {}
+
+        ConstIterator() = default;
         ConstIterator(const ConstIterator&) = default;
         ConstIterator& operator=(const ConstIterator&) = default;
+        ConstIterator(ConstIterator&&) = default;
+        ConstIterator& operator=(ConstIterator&&) = default;
+        ~ConstIterator() = default;
+        ConstIterator(const Iterator& it) : curr_(&(*it)) {}
+        ConstIterator(const Node* node = nullptr) : curr_(node) {}
+
         const_reference operator*() const noexcept { return curr_->data_; }
         const_pointer operator->() const noexcept { return &curr_->data_; }
-
         ConstIterator& operator++() noexcept {
             curr_ = curr_->next_;
             return *this;
         }
-
         ConstIterator operator++(int) noexcept {
             ConstIterator tmp = *this;
             ++(*this);
             return tmp;
         }
-
         ConstIterator& operator--() noexcept {
             curr_ = curr_->prev_;
             return *this;
         }
-
         ConstIterator operator--(int) noexcept {
             ConstIterator tmp = *this;
             --(*this);
             return tmp;
         }
+        auto operator<=>(const ConstIterator& other) const noexcept = default;
 
-        bool operator==(const ConstIterator& other) const noexcept {
-            return curr_ == other.curr_;
-        }
-
-        bool operator!=(const ConstIterator& other) const noexcept {
-            return curr_ != other.curr_;
-        }
     private:
         const Node* curr_;
-
         friend class List;
     };
 
@@ -341,29 +332,17 @@ public:
             sentinel_.prev_ = curr;
             curr->next_ = &sentinel_;
         }
+        else {
+            sentinel_.next_ = sentinel_.prev_ = &sentinel_;
+        }
     }
     void sort() noexcept { sort(std::less<value_type>{}); }
 
     template<typename Compare = std::less<value_type>>
-    bool is_sorted(Compare comp) const noexcept {
-        if (size_ <= 1) {
-            return true;
-        }
-
-        Node* curr = sentinel_.next_;
-        while (curr->next_ != &sentinel_) {
-            if (comp(curr->next_->data_, curr->data_)) {
-                return false;
-            }
-            curr = curr->next_;
-        }
-        return true;
-    }
-
-    template<typename Compare = std::less<value_type>>
     void merge(List&& other, Compare comp) noexcept {
         if (this == &other) return;
-        if (!is_sorted(comp) || !other.is_sorted(comp)) return;
+        if (!std::is_sorted(begin(), end(), comp) || 
+            !std::is_sorted(other.begin(), other.end(), comp)) return;
 
         Node* this_curr = sentinel_.next_;
         Node* other_curr = other.sentinel_.next_;
@@ -394,6 +373,7 @@ public:
         other.sentinel_.next_ = &other.sentinel_;
         other.sentinel_.prev_ = &other.sentinel_;
     }
+    void merge(List&& other) noexcept { merge(std::move(other), std::less<value_type>{}); }
 
 private:
     struct Node {
@@ -416,7 +396,7 @@ private:
 
     void destroy_node(Node* p) noexcept {
         delete p;
-    }    
+    }   
     
     template <typename Compare = std::less<T>>
     Node* merge_sort(Node* head, Compare comp) noexcept {

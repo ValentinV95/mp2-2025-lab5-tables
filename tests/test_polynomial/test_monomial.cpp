@@ -1,5 +1,4 @@
 #include <gtest/gtest.h>
-#include "containers/sorted_list.hpp"
 #include "polynomial/monomial.hpp"
 
 

@@ -11,37 +11,48 @@
 #include <numeric>
 #include <iterator>
 
-bool polynomial::MonomialCompare::operator()(const Monomial& m1, const Monomial& m2) const noexcept {
-    int32_t m1_deg = m1.total_deg();
-    int32_t m2_deg = m2.total_deg();
-    if (m1_deg != m2_deg) {
-        return m1_deg > m2_deg;
+bool polynomial::MonomialCompare::operator()(const Monomial& lhs, const Monomial& rhs) const noexcept {
+    bool lhs_const = !lhs.has_variables();
+    bool rhs_const = !rhs.has_variables();
+    if (lhs_const != rhs_const) return rhs_const;
+
+    if (lhs_const && rhs_const) return lhs.coefficient() < rhs.coefficient();
+
+    if (lhs.total_deg() != rhs.total_deg()) {
+        return lhs.total_deg() > rhs.total_deg();
     }
 
-    return std::lexicographical_compare(m1.cbegin(), m1.cend(), m2.cbegin(), m2.cend(),
-        [](const Variable& v1, const Variable& v2) {
-            return v1.name_ < v2.name_ || (v1.name_ == v2.name_ && v1.power_ < v2.power_);
-        });
+    auto lhs_it = lhs.cbegin();
+    auto rhs_it = rhs.cbegin();
+    while (lhs_it != lhs.cend() && rhs_it != rhs.cend()) {
+        if (lhs_it->name_ != rhs_it->name_) return lhs_it->name_ < rhs_it->name_;
+        if (lhs_it->power_ != rhs_it->power_) return lhs_it->power_ < rhs_it->power_;
+        ++lhs_it;
+        ++rhs_it;
+    }
+    if (lhs_it != lhs.cend() || rhs_it != rhs.cend()) {
+        return lhs_it == lhs.cend();  
+    }
+
+    return lhs.coefficient() < rhs.coefficient();
 }
 
 void polynomial::Monomial::add_variable(const Variable& var) {
     if (var.power_ == 0) return;
 
-    Variable new_var{ var.name_,var.power_ };
-
-    Variable key{ var.name_,0 };
-    auto it = variables_.find(key);
+    auto it = std::find_if(variables_.begin(), variables_.end(),
+        [&var](const Variable& v) { return v.name_ == var.name_; });
 
     if (it != variables_.end()) {
         Variable updated = *it;
         updated.power_ += var.power_;
-
         variables_.erase(it);
         if (updated.power_ != 0) {
             variables_.insert(updated);
         }
-    } else {
-        variables_.insert(new_var);
+    }
+    else {
+        variables_.insert(var);
     }
 }
 
@@ -136,7 +147,7 @@ polynomial::Monomial::Monomial(const std::string& str)
 
 int32_t polynomial::Monomial::total_deg() const noexcept {
     return std::accumulate(variables_.cbegin(), variables_.cend(), 0, 
-        [](int32_t sum, const Variable& var) {
+        [](auto sum, const auto& var) {
         return sum + var.power_;
     });
 }
@@ -144,7 +155,7 @@ int32_t polynomial::Monomial::total_deg() const noexcept {
 bool polynomial::Monomial::is_similar(const Monomial& other) const noexcept {
     return variables_.size() == other.variables_.size() &&
            std::equal(variables_.cbegin(), variables_.cend(), other.variables_.cbegin(),
-               [](const Variable& v1, const Variable& v2) {
+               [](const auto& v1, const auto& v2) {
                    return v1.name_ == v2.name_ && v1.power_ == v2.power_;
                });
 }
@@ -162,7 +173,7 @@ polynomial::Monomial& polynomial::Monomial::operator*=(double scalar) noexcept {
     return *this;
 }
 
-polynomial::Monomial& polynomial::Monomial::operator*=(Monomial other) noexcept {
+polynomial::Monomial& polynomial::Monomial::operator*=(Monomial other) {
     if (variables_.empty() && other.variables_.empty()) {
         return *this;
     }
@@ -184,13 +195,28 @@ polynomial::Monomial polynomial::operator*(Monomial lhs, Monomial rhs) noexcept 
     return lhs *= std::move(rhs);
 }
 
-bool polynomial::operator==(const Monomial& m1, const Monomial& m2) noexcept {
-    return (std::abs(m1.coefficient() - m2.coefficient()) < std::numeric_limits<double>::epsilon())
-        && m1.is_similar(m2);
+bool polynomial::operator==(const Monomial& lhs, const Monomial& rhs) noexcept {
+    return (std::abs(lhs.coefficient() - rhs.coefficient()) < std::numeric_limits<double>::epsilon())
+        && lhs.is_similar(rhs);
 }
 
-bool polynomial::operator!=(const Monomial& m1, const Monomial& m2) noexcept {
-    return !(m1 == m2);
+bool polynomial::operator!=(const Monomial& lhs, const Monomial& rhs) noexcept {
+    return !(lhs == rhs);
+}
+
+bool polynomial::operator<(const Monomial& lhs, const Monomial& rhs) noexcept {
+    return MonomialCompare{}(lhs, rhs);
+}
+bool polynomial::operator>(const Monomial& lhs, const Monomial& rhs) noexcept {
+    return rhs < lhs;
+}
+
+bool polynomial::operator<=(const Monomial& lhs, const Monomial& rhs) noexcept {
+    return !(rhs < lhs);
+}
+
+bool polynomial::operator>=(const Monomial& lhs, const Monomial& rhs) noexcept {
+    return !(lhs < rhs);
 }
 
 std::ostream& polynomial::operator<<(std::ostream& ostr, const polynomial::Monomial& m) {

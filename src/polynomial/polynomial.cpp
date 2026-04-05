@@ -55,7 +55,6 @@ void polynomial::Polynomial::parse_from_string(const std::string& str) {
         start = next;
     }
 	monomials_ = std::move(monomials_t(temp.begin(), temp.end()));
-    combine_like_terms();
 }
 
 polynomial::Polynomial::Polynomial(const std::string& str) {
@@ -126,9 +125,8 @@ polynomial::Polynomial& polynomial::Polynomial::operator*=(Monomial&& rhs) noexc
         monomials_.clear();
         return *this;
     }
-    const auto& rhs_copy = rhs;
     std::for_each(monomials_.begin(), monomials_.end(), 
-        [&rhs_copy](auto& m) { m *= rhs_copy; });
+        [&rhs](auto& m) { m *= rhs; });
     combine_like_terms();
     return *this;
 }
@@ -178,13 +176,33 @@ polynomial::Polynomial polynomial::operator*(Polynomial lhs, Polynomial rhs) {
     return lhs *= std::move(rhs);
 }
 
-bool polynomial::operator==(const Polynomial& p1, const Polynomial& p2) noexcept {
-    return p1.term_count() == p2.term_count() && 
-        std::equal(p1.cbegin(), p1.cend(), p2.cbegin(), p2.cend());
+bool polynomial::operator==(const Polynomial& lhs, const Polynomial& rhs) noexcept {
+    return lhs.term_count() == rhs.term_count() && 
+        std::equal(lhs.cbegin(), lhs.cend(), rhs.cbegin(), rhs.cend());
 }
 
-bool polynomial::operator!=(const Polynomial& p1, const Polynomial& p2) noexcept {
-    return !(p1 == p2);
+bool polynomial::operator!=(const Polynomial& lhs, const Polynomial& rhs) noexcept {
+    return !(lhs == rhs);
+}
+
+bool polynomial::operator<(const Polynomial& lhs, const Polynomial& rhs) noexcept {
+    return std::lexicographical_compare(
+        lhs.begin(), lhs.end(),
+        rhs.begin(), rhs.end(),
+        MonomialCompare{}
+    );
+}
+
+bool polynomial::operator>(const Polynomial& lhs, const Polynomial& rhs) noexcept {
+    return rhs < lhs;
+}
+
+bool polynomial::operator<=(const Polynomial& lhs, const Polynomial& rhs) noexcept {
+    return !(rhs < lhs);
+}
+
+bool polynomial::operator>=(const Polynomial& lhs, const Polynomial& rhs) noexcept {
+    return !(lhs < rhs);
 }
 
 std::ostream& polynomial::operator<<(std::ostream& ostr, const polynomial::Polynomial& p) {
@@ -196,7 +214,7 @@ std::ostream& polynomial::operator<<(std::ostream& ostr, const polynomial::Polyn
     ostr << *it;
 
     std::for_each(std::next(it), p.end(), [&ostr](const auto& monom) {
-        if (monom.coefficient() >= 0) {
+        if (monom.coefficient() >= 0.0) {
             ostr << " + " << monom;
         } else {
             ostr << " - " << (-1.0) * monom;

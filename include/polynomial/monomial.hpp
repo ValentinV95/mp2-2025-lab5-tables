@@ -43,7 +43,7 @@ public:
     Monomial(const std::string& str);
     
     Monomial& operator*=(double scalar) noexcept;
-    Monomial& operator*=(Monomial other) noexcept;
+    Monomial& operator*=(Monomial other);
     void add_variable(const Variable& var);
 
     auto begin()        noexcept { return variables_.begin(); }
@@ -71,7 +71,7 @@ private:
 };
 
 struct MonomialCompare {
-    bool operator()(const Monomial& m1, const Monomial& m2) const noexcept;
+    bool operator()(const Monomial& lhs, const Monomial& rhs) const noexcept;
 
 };
 
@@ -79,8 +79,12 @@ Monomial operator*(double scalar, const Monomial& other) noexcept;
 Monomial operator*(Monomial other, double scalar) noexcept;
 Monomial operator*(Monomial lhs, Monomial rhs) noexcept;
 
-bool operator==(const Monomial& m1, const Monomial& m2) noexcept;
-bool operator!=(const Monomial& m1, const Monomial& m2) noexcept;
+bool operator==(const Monomial& lhs, const Monomial& rhs) noexcept;
+bool operator!=(const Monomial& lhs, const Monomial& rhs) noexcept;
+bool operator<(const Monomial& lhs, const Monomial& rhs) noexcept;
+bool operator>(const Monomial& lhs, const Monomial& rhs) noexcept;
+bool operator<=(const Monomial& lhs, const Monomial& rhs) noexcept;
+bool operator>=(const Monomial& lhs, const Monomial& rhs) noexcept;
 
 std::ostream& operator<<(std::ostream& ostr, const Monomial& m);
 

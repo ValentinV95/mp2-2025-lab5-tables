@@ -42,6 +42,10 @@ public:
         return iterator(data_.erase(pos));
     }
 
+    iterator erase(const_iterator pos) {
+        return iterator(data_.erase(pos));
+    }
+
     iterator erase(const key_type& key) {
         auto it = find(key);
         if (it != end()) return erase(it);
