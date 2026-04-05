@@ -96,7 +96,6 @@ protected:
     }
 };
 
-
 using FunctionalTypes = ::testing::Types<
     std::string,
     polynomial::Monomial,

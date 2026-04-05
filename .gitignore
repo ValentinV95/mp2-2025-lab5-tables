@@ -6,7 +6,7 @@
 /out
 CMakeSettings.json
 samples/benchmark
-containers/skip_list.hpp
+include/containers/skip_list.hpp
 
 # User-specific files
 *.rsuser
