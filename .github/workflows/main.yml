@@ -3,10 +3,10 @@ name: Build application
 on: [push, pull_request]
 
 jobs:
- windows-msvc-build:
+  windows-msvc-build:
     runs-on: windows-latest
     steps:
-    - uses: actions/checkout@v1
+    - uses: actions/checkout@v4
     - name: Build Tables
       shell: bash
       run: |
@@ -14,9 +14,11 @@ jobs:
         mkdir build
         cmake \
             -A x64 \
-            -B ${PWD}/build
-        cmake --build ${PWD}/build --config Release
+            -B ${PWD}/build \
+            -DBUILD_TESTS=ON \
+            -DBUILD_SAMPLES=OFF
+        cmake --build ${PWD}/build --config Debug
     - name: Run tests
       shell: bash
       run: |
-        ${PWD}/build/test/Release/tables_test.exe --gtest_repeat=2 --gtest_break_on_failure
+        ${PWD}/build/tests/Debug/tests.exe --gtest_repeat=2 --gtest_break_on_failure
